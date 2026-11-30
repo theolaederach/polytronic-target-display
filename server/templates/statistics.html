@@ -3,8 +3,16 @@
 <div class="container">
     <form method="get">
         <label for="shooter_selector">Shooter number</label>
-        <select name="shooter" id="shooter_selector"></select>
-        <select name="dates" id="dates_selector"></select>
+        <select
+            name="shooter"
+            id="shooter_selector"
+            data-selected="{{ data.shooter_id if data else '' }}"
+        ></select>
+        <select
+            name="dates"
+            id="dates_selector"
+            data-selected="{{ data.date if data else '' }}"
+        ></select>
         <input type="submit" value="Show" />
     </form>
 </div>

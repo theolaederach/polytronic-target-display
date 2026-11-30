@@ -16,6 +16,7 @@ def getStatistics(shooter_id=None, date=None):
             shooter_number, name = (None, "")
         data_shots = {
             "shooter_id": shooter_id,
+            "date": date,
             "shooter_number": shooter_number,
             "shooter_name": name,
             "shots": r.getAllShots(int(shooter_id), date),
