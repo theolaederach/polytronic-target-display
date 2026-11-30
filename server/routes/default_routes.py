@@ -24,7 +24,10 @@ def home():
             weather_data = json.load(json_file)
     except FileNotFoundError:
         weather_data = {}
-    chart_data = {"programm_counter": r.getProgrammCountByTarget()}
+    chart_data = {
+        "programm_counter": r.getProgrammCountByTarget(),
+        "weapons_charts": r.getWeaponsRatio(),
+    }
     return render_template("home.html", weather=weather_data, charts=chart_data)
 
 
