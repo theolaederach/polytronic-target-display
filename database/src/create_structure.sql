@@ -103,6 +103,26 @@ CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`groups` (
 ENGINE=InnoDB;
 
 -- -----------------------------------------------------
+-- Table `polytronic-target-display`.`weapons`
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`weapons` (
+	`id` INT auto_increment NOT NULL,
+	`name` varchar(100) NULL,
+	`abbreviation` varchar(10) NULL,
+	CONSTRAINT weapons_pk PRIMARY KEY (id)
+)
+ENGINE=InnoDB;
+
+
+INSERT INTO `polytronic-target-display`.weapons (id,name, abbreviation)
+	VALUES (82,'Mousqueton', 'Mq');
+INSERT INTO `polytronic-target-display`.weapons (id,name, abbreviation)
+	VALUES (84,'Fass 57 03', 'F57');
+INSERT INTO `polytronic-target-display`.weapons (id,name, abbreviation)
+	VALUES (263,'Fass 90', 'F90');
+
+
+-- -----------------------------------------------------
 -- Table `polytronic-target-display`.`programm`
 -- -----------------------------------------------------
 DROP TABLE IF EXISTS `polytronic-target-display`.`programm` ;
@@ -113,6 +133,7 @@ CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`programm` (
   `score_base100` SMALLINT UNSIGNED NULL,
   `target_number` TINYINT NOT NULL,
   `shooters_id` INT NULL,
+  `weapon_id` INT NULL,
   `group_id` INT NULL,
   `target_type` VARCHAR(4) NULL,
   `date` DATE NULL,
@@ -126,13 +147,13 @@ CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`programm` (
     REFERENCES `polytronic-target-display`.`shooters` (id)
     ON DELETE NO ACTION
     ON UPDATE NO ACTION,
-    CONSTRAINT `programm_groups_FK`
-        FOREIGN KEY (group_id)
-        REFERENCES `polytronic-target-display`.`groups` (id)
-        ON DELETE NO ACTION
-        ON UPDATE NO ACTION)
+  CONSTRAINT `programm_weapons_FK`
+    FOREIGN KEY (weapon_id)
+    REFERENCES `polytronic-target-display`.`weapons` (id)
+    ON DELETE NO ACTION
+    ON UPDATE NO ACTION
+)
 ENGINE = InnoDB;
-
 
 -- -----------------------------------------------------
 -- Table `polytronic-target-display`.`series`
