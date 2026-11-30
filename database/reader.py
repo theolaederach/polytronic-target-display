@@ -879,3 +879,39 @@ def getProgrammCountByTarget() -> dict:
     ]
 
     return {"labels": labels, "datasets": datasets}
+
+
+def getWeaponsRatio() -> dict:
+    """
+    Get the number of times a weapon has been used
+
+    Args :
+        None
+
+    Return :
+        [
+            {"weapon_name":number_of_used},
+            ...
+        ]
+    """
+
+    request = (
+        "select w.abbreviation, count(p.id) "
+        "from programm p "
+        "inner join weapons w "
+        "on p.weapon_id = w.id "
+        "group by p.weapon_id "
+    )
+
+    reponse = execute_request(request, ())
+
+    if not reponse:
+        return {}
+
+    weapons_ratio: dict = {"labels": [], "values": []}
+
+    for row in reponse:
+        weapons_ratio["labels"].append(row[0])
+        weapons_ratio["values"].append(row[1])
+
+    return weapons_ratio
