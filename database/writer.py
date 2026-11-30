@@ -509,7 +509,12 @@ class InitTarget:
         _ = self._execute_write(insert_query, (shooter_number, shooter_name))
 
     def start_programm(
-        self, shooter_number: int, time: str, guid: str, target_type: str = "A10"
+        self,
+        shooter_number: int,
+        weapon_id: int,
+        time: str,
+        guid: str,
+        target_type: str = "A10",
     ) -> None:
         # The target type is not automaticlay set yet. to do later
 
@@ -517,14 +522,22 @@ class InitTarget:
         self.programm_finish(time)
 
         insert_query = (
-            "INSERT INTO programm (shooters_id, target_number, target_type, "
-            "start_time, `date`, GUID) VALUES (?, ?, ?, ?, ?, ?)"
+            "INSERT INTO programm (shooters_id, weapon_id, target_number, target_type, "
+            "start_time, `date`, GUID) VALUES (?, ?, ?, ?, ?, ?, ?)"
         )
         shooter_id, _ = getShooterByNumber(shooter_number)
         current_date = date.today()
         new_id = self._execute_write(
             insert_query,
-            (shooter_id, self.target_number, target_type, time, current_date, guid),
+            (
+                shooter_id,
+                weapon_id,
+                self.target_number,
+                target_type,
+                time,
+                current_date,
+                guid,
+            ),
             get_id=True,
         )
 

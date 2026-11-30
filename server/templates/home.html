@@ -100,17 +100,14 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="{{ url_for('static', filename='js/home.js') }}"></script>
     <script>
-        const programm_counter_data = {{ charts.programm_counter | tojson }};
-        const PLACEHOLDER_DISTRIBUTION = {
-            labels: ["fass 90", "mq", "f57 03", "f57 02"],
-            values: [40, 12, 16, 8],
-        };
+        const programm_counter_data = {% if charts.programm_counter %} {{ charts.programm_counter | tojson }} {% endif %};
+        const weapons_chart_data = {% if charts.weapons_charts %} {{ charts.weapons_charts | tojson }} {% endif %};
         document.addEventListener("DOMContentLoaded", () => {
             applyChartTheme();
 
             createWeaponsChart(
                 document.getElementById("weapons_chart"),
-                PLACEHOLDER_DISTRIBUTION,
+                weapons_chart_data,
             );
             createProgrammChart(
                 document.getElementById("programm_chart"),
