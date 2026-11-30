@@ -754,6 +754,7 @@ def getProgrammById(id) -> dict:
             score_base10
             score_base100
             target_number
+            weapons
             shooter:{
                 id
                 number
@@ -762,8 +763,9 @@ def getProgrammById(id) -> dict:
         }
     """
     request_programm = (
-        "SELECT p.date, p.start_time, p.end_time, p.score_base10, p.score_base100, p.target_number, p.shooters_id "
+        "SELECT p.date, p.start_time, p.end_time, p.score_base10, p.score_base100, p.target_number, w.name, p.shooters_id "
         "FROM programm p "
+        "INNER JOIN weapons w ON p.weapon_id = w.id "
         "WHERE p.id = ?;"
     )
     reponse = execute_request(request_programm, (id,))
@@ -778,6 +780,7 @@ def getProgrammById(id) -> dict:
         score_base10,
         score_base100,
         target_number,
+        weapon,
         shooter_id,
     ) = reponse[0]
     shooter_info = getShooterWithId(shooter_id)
@@ -793,6 +796,7 @@ def getProgrammById(id) -> dict:
         "score_base10": score_base10,
         "score_base100": score_base100,
         "target_number": target_number,
+        "weapon": weapon,
         "shooter": {"id": shooter_id, "number": shooter_number, "name": shooter_name},
     }
 
