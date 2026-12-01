@@ -8,6 +8,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const reponse = await request.json();
     reponse.shooters_number.forEach(append_shooter_name);
     reponse.dates.forEach(append_dates);
+    restore_selection(shooter_selector);
+    restore_selection(dates_selector);
+  }
+  function restore_selection(selector) {
+    // select the option matching the current URL, if any
+    const selected = selector.dataset.selected;
+    if (selected) {
+      selector.value = selected;
+    }
   }
   function append_shooter_name(item) {
     const new_option = document.createElement("option");
