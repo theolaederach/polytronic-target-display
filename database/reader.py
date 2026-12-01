@@ -8,7 +8,6 @@ from datetime import datetime, time
 from typing import NamedTuple
 
 import mariadb
-from werkzeug.datastructures.structures import TypeConversionDict
 
 from database.connection import execute_request
 from database.writer import get_current
@@ -139,7 +138,9 @@ def list_societies() -> list[Society]:
         logger.exception("DB reading error on the societies table")
         raise
 
-    return [Society(row[0], _society_label(row[0], row[1], row[2])) for row in rows or []]
+    return [
+        Society(row[0], _society_label(row[0], row[1], row[2])) for row in rows or []
+    ]
 
 
 # One query joins the groups with the societies and with the shooters
