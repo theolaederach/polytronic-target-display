@@ -236,20 +236,22 @@ def get_group(group_id: int) -> Group | None:
     return groups[0] if groups else None
 
 
-def group_exists(name: str, society_id: int, exclude_id: int = 0) -> bool:
+def group_exists(name: str, society_id: int | None, exclude_id: int = 0) -> bool:
     """
     Check if a group with this name already exists in this society.
 
     Args :
         name (str): name of the group.
-        society_id (int): id of the society.
+        society_id (int | None): id of the society, None for a group without
+            society (only the groups without society are compared).
         exclude_id (int): id of a group to ignore (the group being edited).
 
     Return :
         True if the group exists (bool), else False.
     """
+    # "<=>" is the NULL-safe equal : NULL <=> NULL is true, NULL = NULL is not
     request = (
-        "SELECT 1 FROM `groups` WHERE name = ? AND society_id = ? AND id <> ? LIMIT 1"
+        "SELECT 1 FROM `groups` WHERE name = ? AND society_id <=> ? AND id <> ? LIMIT 1"
     )
     try:
         rows = execute_request(request, (name, society_id, exclude_id))

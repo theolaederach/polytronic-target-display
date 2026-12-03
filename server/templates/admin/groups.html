@@ -24,9 +24,9 @@
 
     <div class="form-field">
         <label for="{{ prefix }}_society">Society</label>
-        <select name="society" id="{{ prefix }}_society" required>
-            <option value="" disabled {% if not values.get('society') %}selected{% endif %}>
-                Select a society
+        <select name="society" id="{{ prefix }}_society">
+            <option value="" {% if not values.get('society') %}selected{% endif %}>
+                No society
             </option>
             {% for society in societies %}
             <option
@@ -85,13 +85,6 @@
         </ul>
     </div>
     {% endif %}
-    {% if not societies %}
-    <p class="alert alert-error" role="alert">
-        There is no society yet: add one in the <code>societies</code> table to
-        create a group.
-    </p>
-    {% endif %}
-
     <form
         class="create_group"
         method="post"
@@ -99,8 +92,7 @@
     >
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
 
-        {# a disabled fieldset disables all the fields it contains #}
-        <fieldset class="form-body" {% if not societies %}disabled{% endif %}>
+        <fieldset class="form-body">
             {{ group_fields('create', societies, values, max_shooters) }}
 
             <div class="form-actions">

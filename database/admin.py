@@ -53,7 +53,7 @@ def create_user(username: str, password_hash: str, role: str = "admin") -> int |
 
 
 def _get_shooter_ids(
-    cursor: "mariadb.Cursor", society_id: int, shooter_numbers: list[int]
+    cursor: "mariadb.Cursor", society_id: int | None, shooter_numbers: list[int]
 ) -> list[int | None]:
     """
     Get the id of each shooter number, and create the unknown shooters.
@@ -63,7 +63,8 @@ def _get_shooter_ids(
 
     Args :
         cursor (mariadb.Cursor): cursor of the transaction in progress.
-        society_id (int): id of the society, given to the shooters it creates.
+        society_id (int | None): id of the society, given to the shooters it
+            creates (None if the group has no society).
         shooter_numbers (list[int]): shooter numbers (1 to 4).
 
     Return :
@@ -90,7 +91,9 @@ def _get_shooter_ids(
     return shooter_ids + [None] * (4 - len(shooter_ids))
 
 
-def create_group(name: str, society_id: int, shooter_numbers: list[int]) -> int | None:
+def create_group(
+    name: str, society_id: int | None, shooter_numbers: list[int]
+) -> int | None:
     """
     Insert a new group with its shooters, in one transaction.
 
@@ -98,7 +101,7 @@ def create_group(name: str, society_id: int, shooter_numbers: list[int]) -> int 
 
     Args :
         name (str): name of the group.
-        society_id (int): id of the society of the group.
+        society_id (int | None): id of the society of the group, or None.
         shooter_numbers (list[int]): shooter numbers (1 to 4, no duplicate).
 
     Return :
@@ -140,7 +143,7 @@ def create_group(name: str, society_id: int, shooter_numbers: list[int]) -> int 
 
 
 def update_group(
-    group_id: int, name: str, society_id: int, shooter_numbers: list[int]
+    group_id: int, name: str, society_id: int | None, shooter_numbers: list[int]
 ) -> bool:
     """
     Change the name, the society and the shooters of a group, in one transaction.
@@ -151,7 +154,7 @@ def update_group(
     Args :
         group_id (int): id of the group to change.
         name (str): new name of the group.
-        society_id (int): id of the new society of the group.
+        society_id (int | None): id of the new society of the group, or None.
         shooter_numbers (list[int]): shooter numbers (1 to 4, no duplicate).
 
     Return :
