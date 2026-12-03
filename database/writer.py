@@ -127,13 +127,12 @@ class InitTarget:
         Create a new shooter related to his shooter number with his name,
         or edit his name if the value from the listener change.
         """
-        insert_query = (
-            "INSERT INTO `polytronic-target-display`.shooters (shooter_number, name) "
-            "VALUES (?, ?) "
-            "ON DUPLICATE KEY UPDATE "
-            "    name = VALUES(name);"
-        )
-
+        # writer.py –  insert a shooter only if the number is new
+        insert_query = """
+            INSERT IGNORE
+            INTO `polytronic-target-display`.shooters (shooter_number, name)
+            VALUES (?, ?);
+        """
         _ = self._execute_write(insert_query, (shooter_number, shooter_name))
 
     def start_programm(
@@ -181,7 +180,7 @@ class InitTarget:
         self.current_programm_id = new_id
 
         # update the current programm_id on the db
-        update_query = "UPDATE `current`SET programm_id = ? WHERE target_number = ?;"
+        update_query = "UPDATE `current` SET programm_id = ? WHERE target_number = ?;"
         self._execute_write(update_query, (new_id, self.target_number))
 
     def start_serie(self, serie_type: int, time: str, guid: str) -> None:
@@ -207,7 +206,7 @@ class InitTarget:
             get_id=True,
         )
 
-        update_query = "UPDATE `current`SET series_id = ? WHERE target_number = ?;"
+        update_query = "UPDATE `current` SET series_id = ? WHERE target_number = ?;"
 
         if new_id is None:
             # INSERT failed (duplicate GUID, DB down...) : keep the previous state
