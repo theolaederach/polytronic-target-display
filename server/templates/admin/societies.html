@@ -174,13 +174,7 @@ society_fields(prefix, values) %}
                                 {% for society in societies %}
                                 <option
                                     value="{{ society.id }}"
-                                    {%
-                                    if
-                                    shooter.society_id=""
-                                    ="society.id"
-                                    %}selected{%
-                                    endif
-                                    %}
+                                    {% if shooter.society_id == society.id %}selected{% endif %}
                                 >
                                     {{ society.label }}
                                 </option>

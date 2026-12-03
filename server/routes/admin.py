@@ -19,6 +19,15 @@ from werkzeug.datastructures import MultiDict
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.wrappers import Response
 
+from database.admin import (
+    create_group,
+    create_society,
+    delete_group,
+    delete_society,
+    set_shooters_society,
+    update_group,
+    update_society,
+)
 from database.reader import (
     Society,
     count_group_programms,
@@ -32,15 +41,6 @@ from database.reader import (
     list_societies,
     list_societies_detail,
     society_exists,
-)
-from database.writer import (
-    create_group,
-    create_society,
-    delete_group,
-    delete_society,
-    set_shooters_society,
-    update_group,
-    update_society,
 )
 from server.extensions import limiter
 
@@ -364,9 +364,7 @@ def parse_society_form(form: MultiDict) -> SocietyForm:
     if not name:
         errors.append("The society name is required.")
     elif len(name) > MAX_SOCIETY_FIELD_LENGTH:
-        errors.append(
-            f"The society name is too long (max {MAX_SOCIETY_FIELD_LENGTH})."
-        )
+        errors.append(f"The society name is too long (max {MAX_SOCIETY_FIELD_LENGTH}).")
 
     location: str = form.get("location", "").strip()
     if not location:
