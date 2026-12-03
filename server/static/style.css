@@ -1124,3 +1124,46 @@ td.num {
         display: inline;
     }
 }
+
+/* ---------- Recherche et pagination des tireurs ---------- */
+.search-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.search-form input[type="search"] {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+
+.search-form .btn,
+.pagination .btn {
+    text-decoration: none;
+}
+
+/* Bar under the table. It stays at the bottom of the screen while the table is
+   longer than the screen, so the page can be changed without scrolling. It is
+   inside the card, so the sidebar stays visible and uncovered. */
+.pagination {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    margin: 1rem -1.5rem -1.25rem; /* up to the edges of the card */
+    padding: 0.75rem 1.5rem;
+    background-color: var(--surface);
+    border-top: 1px solid var(--border-soft);
+    border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.btn.disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+}

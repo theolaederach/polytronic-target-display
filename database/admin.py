@@ -1,4 +1,5 @@
 import logging
+from datetime import date
 
 import mariadb
 
@@ -344,34 +345,43 @@ def delete_society(society_id: int) -> bool:
             conn.close()
 
 
-def set_shooters_society(assignments: dict[int, int | None]) -> bool:
+def update_shooter(
+    shooter_id: int,
+    number: int,
+    name: str | None,
+    birthdate: date | None,
+    society_id: int | None,
+) -> bool:
     """
-    Change the society of several shooters, in one transaction.
+    Change the number, the name, the birthdate and the society of a shooter.
 
     Args :
-        assignments (dict[int, int | None]): society id (None for no society)
-            by shooter id (the id of the table, not the shooter number).
+        shooter_id (int): id of the shooter (the id of the table, not the number).
+        number (int): new shooter number (must be unique).
+        name (str | None): new name, None for no name.
+        birthdate (date | None): new birthdate, None for no birthdate.
+        society_id (int | None): id of the new society, None for no society.
 
     Return :
-        True if all the shooters were saved (bool), False if the update failed.
+        True if the shooter was saved (bool), False if the update failed
+        (for example if the number is already used by another shooter).
     """
     conn: mariadb.Connection | None = None
 
     try:
         conn = _get_connection()
         with conn.cursor() as cursor:
-            for shooter_id, society_id in assignments.items():
-                cursor.execute(
-                    "UPDATE shooters SET society_id = ? WHERE id = ?",
-                    (society_id, shooter_id),
-                )
+            cursor.execute(
+                "UPDATE shooters SET shooter_number = ?, name = ?, birthdate = ?, "
+                "society_id = ? WHERE id = ?",
+                (number, name, birthdate, society_id, shooter_id),
+            )
 
-        # all the shooters are saved together, or none
         conn.commit()
         return True
 
     except mariadb.Error:
-        logger.exception("DB writing error (set_shooters_society)")
+        logger.exception("DB writing error (update_shooter)")
         if conn:
             conn.rollback()
         return False

@@ -3,6 +3,8 @@
 # Description : Admin pages : login, logout and protection of the admin routes.
 
 import logging
+import math
+from datetime import date
 from typing import NamedTuple
 
 from flask import (
@@ -24,22 +26,24 @@ from database.admin import (
     create_society,
     delete_group,
     delete_society,
-    set_shooters_society,
     update_group,
+    update_shooter,
     update_society,
 )
 from database.reader import (
     Society,
     count_group_programms,
     get_group,
+    get_shooter,
     get_society,
     get_user_by_id,
     get_user_by_username,
     group_exists,
     list_groups,
-    list_shooters,
     list_societies,
     list_societies_detail,
+    search_shooters,
+    shooter_number_exists,
     society_exists,
 )
 from server.extensions import limiter
@@ -53,6 +57,13 @@ MAX_SHOOTER_NUMBER: int = 2_147_483_647
 
 # Limit of the society form (name and location are varchar(100))
 MAX_SOCIETY_FIELD_LENGTH: int = 100
+
+# Limits of the shooters page (the name is a varchar(100))
+SHOOTERS_PER_PAGE: int = 20
+MAX_SHOOTER_NAME_LENGTH: int = 100
+MAX_SEARCH_LENGTH: int = 100
+MAX_PAGE: int = 1_000_000
+MIN_BIRTHDATE: date = date(1900, 1, 1)
 
 routes = Blueprint("admin", __name__, template_folder="templates")
 
@@ -374,11 +385,10 @@ def _render_societies_page(
     edit_errors: list[str] | None = None,
     edit_values: MultiDict | None = None,
     edit_society_id: int | None = None,
-    shooter_errors: list[str] | None = None,
     status: int = 200,
 ) -> tuple[str, int]:
     """
-    Render the societies page : creation form, list, edit popup and shooters.
+    Render the societies page : creation form, list and edit popup.
 
     Args :
         errors (list[str] | None): errors of the creation form.
@@ -387,7 +397,6 @@ def _render_societies_page(
         edit_values (MultiDict | None): what the user typed in the edit popup.
         edit_society_id (int | None): society of the edit popup. If set, the
             popup is opened when the page loads (to show the errors).
-        shooter_errors (list[str] | None): errors of the shooters table.
         status (int): HTTP status of the response.
 
     Return :
@@ -396,13 +405,11 @@ def _render_societies_page(
     page = render_template(
         "admin/societies.html",
         societies=list_societies_detail(),
-        shooters=list_shooters(),
         errors=errors or [],
         values=values or {},
         edit_errors=edit_errors or [],
         edit_values=edit_values or {},
         edit_society_id=edit_society_id,
-        shooter_errors=shooter_errors or [],
     )
     return page, status
 
@@ -534,61 +541,230 @@ def remove_society(society_id: int) -> Response:
     return redirect(url_for(".societies_page"), code=303)
 
 
-@routes.route("/societies/shooters", methods=["POST"])
-def assign_shooters() -> Response | tuple[str, int]:
-    """
-    Save the society of the shooters (one select per shooter in the table).
+class ShooterForm(NamedTuple):
+    """The checked content of the shooter form."""
 
-    Only the shooters whose society changed are written.
+    number: int | None
+    name: str | None
+    birthdate: date | None
+    society_id: int | None
+    errors: list[str]
+
+
+def parse_shooter_form(form: MultiDict, society_ids: set[int]) -> ShooterForm:
+    """
+    Read and check the fields of the shooter form.
+
+    Args :
+        form (MultiDict): the submitted form (request.form).
+        society_ids (set[int]): ids of the societies that exist in the database.
+
+    Return :
+        The checked values (ShooterForm). If ``errors`` is not empty, the form
+        must not be saved. The name, the birthdate and the society are optional
+        (an empty field gives None).
+    """
+    errors: list[str] = []
+
+    # --- number : required, a whole number
+    number: int | None = None
+    raw_number: str = form.get("number", "").strip()
+    if not (raw_number.isascii() and raw_number.isdigit()):
+        errors.append("The shooter number must be a whole number.")
+    elif not 1 <= int(raw_number) <= MAX_SHOOTER_NUMBER:
+        errors.append("The shooter number is out of range.")
+    else:
+        number = int(raw_number)
+
+    # --- name : optional
+    name: str | None = form.get("name", "").strip() or None
+    if name and len(name) > MAX_SHOOTER_NAME_LENGTH:
+        errors.append(f"The name is too long (max {MAX_SHOOTER_NAME_LENGTH}).")
+
+    # --- birthdate : optional, sent as YYYY-MM-DD by the date field
+    birthdate: date | None = None
+    raw_birthdate: str = form.get("birthdate", "").strip()
+    if raw_birthdate:
+        try:
+            birthdate = date.fromisoformat(raw_birthdate)
+        except ValueError:
+            errors.append("The birthdate is not a valid date.")
+        else:
+            if not MIN_BIRTHDATE <= birthdate <= date.today():
+                errors.append("The birthdate is out of range.")
+
+    # --- society : optional, but if given it must be one of the database
+    society_id: int | None = None
+    raw_society: str = form.get("society", "").strip()
+    if raw_society:
+        if (
+            raw_society.isascii()
+            and raw_society.isdigit()
+            and int(raw_society) in society_ids
+        ):
+            society_id = int(raw_society)
+        else:
+            errors.append("Please select a society from the list, or none.")
+
+    return ShooterForm(number, name, birthdate, society_id, errors)
+
+
+def _parse_page(raw_page: str | None) -> int:
+    """
+    Read the page number sent by the browser.
+
+    Args :
+        raw_page (str | None): the text of the "page" field or parameter.
+
+    Return :
+        The page number (int), at least 1. An invalid text gives 1.
+    """
+    if raw_page and raw_page.isascii() and raw_page.isdigit():
+        return min(max(int(raw_page), 1), MAX_PAGE)
+    return 1
+
+
+def _shooters_url(search: str, page: int) -> str:
+    """
+    Build the URL of a page of the shooters list.
+
+    Args :
+        search (str): text of the search (can be empty).
+        page (int): number of the page.
+
+    Return :
+        The URL (str). Empty values are left out to keep the URL short.
+    """
+    return url_for(
+        ".shooters_page", q=search or None, page=page if page > 1 else None
+    )
+
+
+def _render_shooters_page(
+    search: str,
+    page: int,
+    edit_errors: list[str] | None = None,
+    edit_values: MultiDict | None = None,
+    edit_shooter_id: int | None = None,
+    status: int = 200,
+) -> tuple[str, int]:
+    """
+    Render one page of the shooters list with the search and the edit popup.
+
+    Args :
+        search (str): text to find in the number, name or society (can be empty).
+        page (int): number of the page, starting at 1. A page after the last
+            one gives the last page.
+        edit_errors (list[str] | None): errors of the edit popup.
+        edit_values (MultiDict | None): what the user typed in the edit popup.
+        edit_shooter_id (int | None): shooter of the edit popup. If set, the
+            popup is opened when the page loads (to show the errors).
+        status (int): HTTP status of the response.
+
+    Return :
+        The page and its status (tuple).
+    """
+    shooters, total = search_shooters(search, page, SHOOTERS_PER_PAGE)
+    total_pages: int = max(1, math.ceil(total / SHOOTERS_PER_PAGE))
+
+    # a page after the last one (for example after a new search) : show the last
+    if page > total_pages:
+        page = total_pages
+        shooters, total = search_shooters(search, page, SHOOTERS_PER_PAGE)
+
+    html = render_template(
+        "admin/shooters.html",
+        shooters=shooters,
+        societies=list_societies(),
+        search=search,
+        page=page,
+        total=total,
+        total_pages=total_pages,
+        prev_url=_shooters_url(search, page - 1) if page > 1 else None,
+        next_url=_shooters_url(search, page + 1) if page < total_pages else None,
+        edit_errors=edit_errors or [],
+        edit_values=edit_values or {},
+        edit_shooter_id=edit_shooter_id,
+    )
+    return html, status
+
+
+@routes.route("/shooters")
+def shooters_page() -> tuple[str, int]:
+    """
+    Show one page of the shooters, the most recent first, with a search field.
 
     Args :
         None
 
     Return :
-        A redirect to the societies page if the shooters are saved. An invalid
-        value returns the page with the errors (status 400).
+        The page and its status (tuple). The URL parameters are "q" (search
+        text) and "page" (page number).
     """
-    society_ids: set[int] = {society.id for society in list_societies_detail()}
+    search: str = request.args.get("q", "").strip()[:MAX_SEARCH_LENGTH]
+    page: int = _parse_page(request.args.get("page"))
+    return _render_shooters_page(search, page)
 
-    changes: dict[int, int | None] = {}
-    errors: list[str] = []
 
-    for shooter in list_shooters():
-        raw_society: str | None = request.form.get(f"shooter_{shooter.id}")
-        if raw_society is None:
-            # the field is not in the form : the shooter stays as it is
-            continue
+@routes.route("/shooters/<int:shooter_id>/edit", methods=["POST"])
+def edit_shooter(shooter_id: int) -> Response | tuple[str, int]:
+    """
+    Change the number, name, birthdate and society of a shooter (edit popup).
 
-        raw_society = raw_society.strip()
-        new_society_id: int | None = None
-        if raw_society:
-            # the id must be one of the societies of the database
-            if not (
-                raw_society.isascii()
-                and raw_society.isdigit()
-                and int(raw_society) in society_ids
-            ):
-                errors.append(f"Shooter #{shooter.number}: unknown society.")
-                continue
-            new_society_id = int(raw_society)
+    Args :
+        shooter_id (int): id of the shooter, from the URL.
 
-        if new_society_id != shooter.society_id:
-            changes[shooter.id] = new_society_id
+    Return :
+        A redirect to the same page of the list if the shooter is saved. An
+        invalid form returns the page with the popup open and the errors
+        (status 400).
+    """
+    # the popup sends the search and the page back, to stay where the user was
+    search: str = request.form.get("q", "").strip()[:MAX_SEARCH_LENGTH]
+    page: int = _parse_page(request.form.get("page"))
 
-    if errors:
-        return _render_societies_page(shooter_errors=errors, status=400)
+    if get_shooter(shooter_id) is None:
+        flash("This shooter does not exist anymore.", "error")
+        return redirect(_shooters_url(search, page), code=303)
 
-    if not changes:
-        flash("No change to save.", "success")
-    elif set_shooters_society(changes):
-        logger.info(
-            "Shooters assigned (count=%d, user=%s)", len(changes), g.user.username
-        )
-        flash(f"{len(changes)} shooter(s) updated.", "success")
-    else:
-        flash("The shooters could not be saved, see the server logs.", "error")
+    form = parse_shooter_form(
+        request.form, {society.id for society in list_societies()}
+    )
+    errors = form.errors
+    status: int = 400
 
-    return redirect(url_for(".societies_page"), code=303)
+    # the number is UNIQUE : the shooter itself is ignored
+    if (
+        not errors
+        and form.number is not None
+        and shooter_number_exists(form.number, exclude_id=shooter_id)
+    ):
+        errors.append("Another shooter already has this number.")
+
+    if not errors and form.number is not None:
+        if update_shooter(
+            shooter_id, form.number, form.name, form.birthdate, form.society_id
+        ):
+            logger.info(
+                "Shooter updated (id=%d, number=%d, user=%s)",
+                shooter_id,
+                form.number,
+                g.user.username,
+            )
+            flash(f"Shooter #{form.number} updated.", "success")
+            return redirect(_shooters_url(search, page), code=303)
+
+        errors.append("The shooter could not be saved, see the server logs.")
+        status = 500
+
+    return _render_shooters_page(
+        search,
+        page,
+        edit_errors=errors,
+        edit_values=request.form,
+        edit_shooter_id=shooter_id,
+        status=status,
+    )
 
 
 @routes.route("/login", methods=["GET", "POST"])

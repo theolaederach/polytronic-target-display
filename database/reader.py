@@ -4,7 +4,7 @@
 # Description : Module for read the database with function like listScore()
 
 import logging
-from datetime import datetime, time
+from datetime import date, datetime, time
 from typing import NamedTuple
 
 import mariadb
@@ -300,12 +300,19 @@ class SocietyDetail(NamedTuple):
 
 
 class ShooterRow(NamedTuple):
-    """A row of the shooters table. The name is None until the listener receives it."""
+    """
+    A shooter with the label of his society.
+
+    The name is None until the listener receives it. The birthdate is None
+    until an admin fills it.
+    """
 
     id: int
     number: int
     name: str | None
+    birthdate: date | None
     society_id: int | None
+    society: str
 
 
 # The counts are sub-queries : a society without shooter or group is kept
@@ -389,27 +396,143 @@ def society_exists(location: str, exclude_id: int = 0) -> bool:
     return bool(rows)
 
 
-def list_shooters() -> list[ShooterRow]:
+# Shooters with their society (LEFT JOIN : a shooter without society is kept)
+_SHOOTERS_FROM: str = (
+    "FROM shooters sh LEFT JOIN societies so ON so.id = sh.society_id "
+)
+
+
+def _escape_like(text: str) -> str:
     """
-    Get all the shooters with their society id, sorted by shooter number.
+    Escape the characters that have a meaning in a LIKE pattern.
 
     Args :
-        None
+        text (str): the text typed by the user.
 
     Return :
-        The list of shooters (list[ShooterRow]), empty if there is none.
+        The text where "\\", "%" and "_" are escaped (str).
     """
-    request = (
-        "SELECT id, shooter_number, name, society_id FROM shooters "
-        "ORDER BY shooter_number"
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _shooters_filter(search: str) -> tuple[str, tuple]:
+    """
+    Build the WHERE clause of the shooters search.
+
+    Args :
+        search (str): text to find in the number, name or society (can be empty).
+
+    Return :
+        The WHERE clause with its "?" placeholders, and their values (tuple).
+        An empty search gives no filter.
+    """
+    if not search:
+        return "", ()
+
+    pattern: str = f"%{_escape_like(search)}%"
+    where = (
+        "WHERE CAST(sh.shooter_number AS CHAR) LIKE ? "
+        "OR sh.name LIKE ? OR so.name LIKE ? OR so.location LIKE ? "
+    )
+    return where, (pattern, pattern, pattern, pattern)
+
+
+def search_shooters(
+    search: str, page: int, per_page: int
+) -> tuple[list[ShooterRow], int]:
+    """
+    Get one page of shooters, the most recent first (sorted by id, descending).
+
+    Only one page is read from the database, to not load all the shooters.
+
+    Args :
+        search (str): text to find in the number, name or society (can be empty).
+        page (int): number of the page, starting at 1.
+        per_page (int): number of shooters per page.
+
+    Return :
+        The shooters of the page (list[ShooterRow]) and the total number of
+        shooters that match the search (int).
+    """
+    where, params = _shooters_filter(search)
+
+    count_request = f"SELECT COUNT(*) {_SHOOTERS_FROM}{where}"
+    page_request = (
+        "SELECT sh.id, sh.shooter_number, sh.name, sh.birthdate, sh.society_id, "
+        "so.name, so.location "
+        f"{_SHOOTERS_FROM}{where}"
+        "ORDER BY sh.id DESC LIMIT ? OFFSET ?"
     )
     try:
-        rows = execute_request(request, ())
+        count_rows = execute_request(count_request, params)
+        total: int = int(count_rows[0][0]) if count_rows else 0
+
+        rows = execute_request(page_request, (*params, per_page, (page - 1) * per_page))
     except mariadb.Error:
         logger.exception("DB reading error on the shooters table")
         raise
 
-    return [ShooterRow(*row) for row in rows or []]
+    shooters = [
+        ShooterRow(
+            row[0],
+            row[1],
+            row[2],
+            row[3],
+            row[4],
+            "" if row[4] is None else _society_label(row[4], row[5], row[6]),
+        )
+        for row in rows or []
+    ]
+    return shooters, total
+
+
+def get_shooter(shooter_id: int) -> ShooterRow | None:
+    """
+    Get one shooter with the label of his society.
+
+    Args :
+        shooter_id (int): id of the shooter (the id of the table, not the number).
+
+    Return :
+        The shooter (ShooterRow), or None if the id does not exist.
+    """
+    request = (
+        "SELECT sh.id, sh.shooter_number, sh.name, sh.birthdate, sh.society_id, "
+        f"so.name, so.location {_SHOOTERS_FROM}WHERE sh.id = ?"
+    )
+    try:
+        rows = execute_request(request, (shooter_id,))
+    except mariadb.Error:
+        logger.exception("DB reading error on the shooters table")
+        raise
+
+    if not rows:
+        return None
+
+    row = rows[0]
+    society = "" if row[4] is None else _society_label(row[4], row[5], row[6])
+    return ShooterRow(row[0], row[1], row[2], row[3], row[4], society)
+
+
+def shooter_number_exists(number: int, exclude_id: int = 0) -> bool:
+    """
+    Check if a shooter already has this number (the column is UNIQUE).
+
+    Args :
+        number (int): shooter number.
+        exclude_id (int): id of a shooter to ignore (the shooter being edited).
+
+    Return :
+        True if the number is already used (bool), else False.
+    """
+    request = "SELECT 1 FROM shooters WHERE shooter_number = ? AND id <> ? LIMIT 1"
+    try:
+        rows = execute_request(request, (number, exclude_id))
+    except mariadb.Error:
+        logger.exception("DB reading error on the shooters table")
+        raise
+
+    return bool(rows)
 
 
 def format_time(value) -> str:
