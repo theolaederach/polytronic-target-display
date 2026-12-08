@@ -133,7 +133,7 @@
                     data-edit-url="{{ url_for('.edit_group', group_id=group.id) }}"
                     data-delete-url="{{ url_for('.remove_group', group_id=group.id) }}"
                 >
-                    <td class="num">{{ group.id }}</td>
+                    <td>{{ group.id }}</td>
                     <td class="group-name">
                         {# a real button : reachable and usable with the keyboard #}
                         <button type="button" class="row-link">

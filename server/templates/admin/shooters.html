@@ -58,7 +58,7 @@
                     data-society-id="{{ shooter.society_id or '' }}"
                     data-edit-url="{{ url_for('.edit_shooter', shooter_id=shooter.id) }}"
                 >
-                    <td class="num">{{ shooter.id }}</td>
+                    <td>{{ shooter.id }}</td>
                     <td class="group-name">
                         {# a real button : reachable and usable with the keyboard #}
                         <button type="button" class="row-link">

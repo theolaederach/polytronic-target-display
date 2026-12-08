@@ -103,7 +103,21 @@ def require_login() -> Response | None:
 
 @routes.route("/")
 def main_page():
-    return render_template("admin/base.html")
+    # fetch latest shooters, groups, societies
+    shooters_all, _ = search_shooters("", 1, SHOOTERS_PER_PAGE)
+    shooters = shooters_all[:10]
+    # get all groups and pick last few
+    groups = list_groups()[:10]
+    groups = groups[-SHOOTERS_PER_PAGE:] if len(groups) > SHOOTERS_PER_PAGE else groups
+    societies = list_societies_detail()[:10]
+    societies = (
+        societies[-SHOOTERS_PER_PAGE:]
+        if len(societies) > SHOOTERS_PER_PAGE
+        else societies
+    )
+    return render_template(
+        "admin/accueil.html", shooters=shooters, groups=groups, societies=societies
+    )
 
 
 class GroupForm(NamedTuple):
@@ -635,9 +649,7 @@ def _shooters_url(search: str, page: int) -> str:
     Return :
         The URL (str). Empty values are left out to keep the URL short.
     """
-    return url_for(
-        ".shooters_page", q=search or None, page=page if page > 1 else None
-    )
+    return url_for(".shooters_page", q=search or None, page=page if page > 1 else None)
 
 
 def _render_shooters_page(

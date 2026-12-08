@@ -98,7 +98,7 @@ society_fields(prefix, values) %}
                     data-edit-url="{{ url_for('.edit_society', society_id=society.id) }}"
                     data-delete-url="{{ url_for('.remove_society', society_id=society.id) }}"
                 >
-                    <td class="num">{{ society.id }}</td>
+                    <td>{{ society.id }}</td>
                     <td class="group-name">
                         {# a real button : reachable and usable with the
                         keyboard #}
@@ -107,8 +107,8 @@ society_fields(prefix, values) %}
                         </button>
                     </td>
                     <td>{{ society.location or "—" }}</td>
-                    <td class="num">{{ society.shooter_count }}</td>
-                    <td class="num">{{ society.group_count }}</td>
+                    <td>{{ society.shooter_count }}</td>
+                    <td>{{ society.group_count }}</td>
                 </tr>
                 {% else %}
                 <tr>
