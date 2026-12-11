@@ -10,7 +10,7 @@ import sys
 
 from werkzeug.security import generate_password_hash
 
-from database.writer import create_user
+from database.admin import create_user
 
 logging.basicConfig(
     level=logging.INFO,

@@ -1,0 +1,105 @@
+{% extends "admin/base.html" %} {% block title %}Admin - Accueil{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+
+<div class="admin-grid">
+    <section class="container span-4">
+        <h2>Latest Shooters</h2>
+        {% if shooters %}
+        <table class="shooters-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Number</th>
+                    <th>Name</th>
+                    <th>Society</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for shooter in shooters %}
+                <tr>
+                    <td>{{ shooter.id }}</td>
+                    <td>{{ shooter.number }}</td>
+                    <td>{{ shooter.name or "Unnamed" }}</td>
+                    <td>{{ shooter.society or "—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>No shooters yet.</p>
+        {% endif %}
+    </section>
+
+    <section class="container span-4">
+        <h2>Latest Groups</h2>
+        {% if groups %}
+        <table class="groups-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Name</th>
+                    <th>Society</th>
+                    <th>Shooter 1</th>
+                    <th>Shooter 2</th>
+                    <th>Shooter 3</th>
+                    <th>Shooter 4</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for group in groups %}
+                <tr>
+                    <td>{{ group.id }}</td>
+                    <td>{{ group.name or "(no name)" }}</td>
+                    <td>{{ group.society or "—" }}</td>
+                    {% for shooter in group.shooters %}
+                    <td>
+                        {% if shooter %} {{ shooter.name or "Unnamed" }}
+                        <span class="shooter-number"
+                            >#{{ shooter.shooter_number }}</span
+                        >
+                        {% else %}
+                        <span class="muted">—</span>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>No groups yet.</p>
+        {% endif %}
+    </section>
+
+    <section class="container span-4">
+        <h2>Latest Societies</h2>
+        {% if societies %}
+        <table class="societies-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Name</th>
+                    <th>Location</th>
+                    <th>Shooters</th>
+                    <th>Groups</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for society in societies %}
+                <tr>
+                    <td>{{ society.id }}</td>
+                    <td>{{ society.name }}</td>
+                    <td>{{ society.location }}</td>
+                    <td class="num">{{ society.shooter_count }}</td>
+                    <td class="num">{{ society.group_count }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>No societies yet.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

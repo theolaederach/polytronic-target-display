@@ -1050,7 +1050,211 @@ td.num {
         height: 100dvh;
         overflow: hidden; /* the scroll moves into .content */
     }
+}
 
+.competition-layout {
+        display: grid;
+        grid-template-columns: minmax(15rem, 0.75fr) minmax(0, 2fr);
+        gap: 1.25rem;
+        align-items: start;
+    }
+
+    .competition-main {
+        min-width: 0;
+    }
+
+    .competition-list {
+        position: sticky;
+        top: 1rem;
+    }
+
+    .competition-list ul {
+        list-style: none;
+        margin: 0 0 1.5rem;
+        padding: 0;
+    }
+
+    .competition-list li a {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0.2rem 0.5rem;
+        margin: 0.25rem 0;
+        padding: 0.65rem;
+        border-radius: 8px;
+        color: var(--text);
+        text-decoration: none;
+    }
+
+    .competition-list li a:hover,
+    .competition-list li a[aria-current="page"] {
+        background: var(--surface-hover);
+    }
+
+    .competition-list time,
+    .competition-status {
+        color: var(--text-muted);
+        font-size: 0.85rem;
+    }
+
+    .competition-status {
+        display: inline-block;
+        padding: 0.1rem 0.5rem;
+        border-radius: 999px;
+        background: rgba(148, 163, 184, 0.13);
+    }
+
+    .competition-status.active,
+    .competition-status.included {
+        color: #86efac;
+        background: rgba(74, 222, 128, 0.12);
+    }
+
+    .competition-status.pending {
+        color: #fde68a;
+        background: rgba(250, 204, 21, 0.12);
+    }
+
+    .competition-status.exception,
+    .alert-warning {
+        color: #fdba74;
+        background: rgba(251, 146, 60, 0.12);
+    }
+
+    .alert-warning {
+        border-color: rgba(251, 146, 60, 0.45);
+    }
+
+    .competition-list h2 {
+        margin-top: 0;
+    }
+
+    .stacked-form,
+    .category-form,
+    .inline-form,
+    .program-search,
+    .competition-heading,
+    .competition-actions {
+        display: flex;
+        gap: 0.75rem;
+        align-items: end;
+    }
+
+    .stacked-form {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .stacked-form input,
+    .category-form input,
+    .program-search input,
+    .inline-form select {
+        min-width: 0;
+        padding: 0.55rem 0.7rem;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--bg);
+        color: var(--text);
+        font: inherit;
+    }
+
+    .competition-heading {
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .competition-heading h2 {
+        margin: 0;
+    }
+
+    .competition-heading p {
+        margin-bottom: 0;
+    }
+
+    .competition-actions {
+        flex-wrap: wrap;
+        justify-content: end;
+    }
+
+    .category-form {
+        flex-wrap: wrap;
+        margin-top: 1.25rem;
+    }
+
+    .category-form .form-field {
+        flex: 1 1 8rem;
+    }
+
+    .category-form input,
+    .category-form select {
+        width: 100%;
+    }
+
+    .inline-form {
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .inline-form select {
+        max-width: 13rem;
+    }
+
+    .inline-form input {
+        max-width: 9rem;
+    }
+
+    .program-search {
+        flex-wrap: wrap;
+        margin-bottom: 1rem;
+    }
+
+    .program-search label {
+        flex-basis: 100%;
+    }
+
+    .program-search input {
+        flex: 1 1 12rem;
+    }
+
+    .competition-main .container h2 {
+        margin-top: 0;
+    }
+
+@media (max-width: 900px) {
+        .competition-layout {
+            grid-template-columns: 1fr;
+        }
+
+        .competition-list {
+            position: static;
+        }
+    }
+
+@media (max-width: 600px) {
+        .competition-heading,
+        .competition-actions {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .competition-actions .btn,
+        .competition-actions form,
+        .competition-actions form button {
+            width: 100%;
+        }
+
+        .category-form,
+        .inline-form {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .inline-form select {
+            max-width: none;
+            width: 100%;
+        }
+    }
+
+@media (max-width: 600px) {
     .content,
     .content:has(.target-container) {
         order: 1;
@@ -1123,4 +1327,47 @@ td.num {
     .nav-toggle-label {
         display: inline;
     }
+}
+
+/* ---------- Recherche et pagination des tireurs ---------- */
+.search-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.search-form input[type="search"] {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+
+.search-form .btn,
+.pagination .btn {
+    text-decoration: none;
+}
+
+/* Bar under the table. It stays at the bottom of the screen while the table is
+   longer than the screen, so the page can be changed without scrolling. It is
+   inside the card, so the sidebar stays visible and uncovered. */
+.pagination {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    margin: 1rem -1.5rem -1.25rem; /* up to the edges of the card */
+    padding: 0.75rem 1.5rem;
+    background-color: var(--surface);
+    border-top: 1px solid var(--border-soft);
+    border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.btn.disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
 }

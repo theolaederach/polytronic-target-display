@@ -4,7 +4,7 @@
 # Description : Module for read the database with function like listScore()
 
 import logging
-from datetime import datetime, time
+from datetime import date, datetime, time
 from typing import NamedTuple
 
 import mariadb
@@ -236,20 +236,22 @@ def get_group(group_id: int) -> Group | None:
     return groups[0] if groups else None
 
 
-def group_exists(name: str, society_id: int, exclude_id: int = 0) -> bool:
+def group_exists(name: str, society_id: int | None, exclude_id: int = 0) -> bool:
     """
     Check if a group with this name already exists in this society.
 
     Args :
         name (str): name of the group.
-        society_id (int): id of the society.
+        society_id (int | None): id of the society, None for a group without
+            society (only the groups without society are compared).
         exclude_id (int): id of a group to ignore (the group being edited).
 
     Return :
         True if the group exists (bool), else False.
     """
+    # "<=>" is the NULL-safe equal : NULL <=> NULL is true, NULL = NULL is not
     request = (
-        "SELECT 1 FROM `groups` WHERE name = ? AND society_id = ? AND id <> ? LIMIT 1"
+        "SELECT 1 FROM `groups` WHERE name = ? AND society_id <=> ? AND id <> ? LIMIT 1"
     )
     try:
         rows = execute_request(request, (name, society_id, exclude_id))
@@ -298,12 +300,19 @@ class SocietyDetail(NamedTuple):
 
 
 class ShooterRow(NamedTuple):
-    """A row of the shooters table. The name is None until the listener receives it."""
+    """
+    A shooter with the label of his society.
+
+    The name is None until the listener receives it. The birthdate is None
+    until an admin fills it.
+    """
 
     id: int
     number: int
     name: str | None
+    birthdate: date | None
     society_id: int | None
+    society: str
 
 
 # The counts are sub-queries : a society without shooter or group is kept
@@ -387,27 +396,143 @@ def society_exists(location: str, exclude_id: int = 0) -> bool:
     return bool(rows)
 
 
-def list_shooters() -> list[ShooterRow]:
+# Shooters with their society (LEFT JOIN : a shooter without society is kept)
+_SHOOTERS_FROM: str = (
+    "FROM shooters sh LEFT JOIN societies so ON so.id = sh.society_id "
+)
+
+
+def _escape_like(text: str) -> str:
     """
-    Get all the shooters with their society id, sorted by shooter number.
+    Escape the characters that have a meaning in a LIKE pattern.
 
     Args :
-        None
+        text (str): the text typed by the user.
 
     Return :
-        The list of shooters (list[ShooterRow]), empty if there is none.
+        The text where "\\", "%" and "_" are escaped (str).
     """
-    request = (
-        "SELECT id, shooter_number, name, society_id FROM shooters "
-        "ORDER BY shooter_number"
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _shooters_filter(search: str) -> tuple[str, tuple]:
+    """
+    Build the WHERE clause of the shooters search.
+
+    Args :
+        search (str): text to find in the number, name or society (can be empty).
+
+    Return :
+        The WHERE clause with its "?" placeholders, and their values (tuple).
+        An empty search gives no filter.
+    """
+    if not search:
+        return "", ()
+
+    pattern: str = f"%{_escape_like(search)}%"
+    where = (
+        "WHERE CAST(sh.shooter_number AS CHAR) LIKE ? "
+        "OR sh.name LIKE ? OR so.name LIKE ? OR so.location LIKE ? "
+    )
+    return where, (pattern, pattern, pattern, pattern)
+
+
+def search_shooters(
+    search: str, page: int, per_page: int
+) -> tuple[list[ShooterRow], int]:
+    """
+    Get one page of shooters, the most recent first (sorted by id, descending).
+
+    Only one page is read from the database, to not load all the shooters.
+
+    Args :
+        search (str): text to find in the number, name or society (can be empty).
+        page (int): number of the page, starting at 1.
+        per_page (int): number of shooters per page.
+
+    Return :
+        The shooters of the page (list[ShooterRow]) and the total number of
+        shooters that match the search (int).
+    """
+    where, params = _shooters_filter(search)
+
+    count_request = f"SELECT COUNT(*) {_SHOOTERS_FROM}{where}"
+    page_request = (
+        "SELECT sh.id, sh.shooter_number, sh.name, sh.birthdate, sh.society_id, "
+        "so.name, so.location "
+        f"{_SHOOTERS_FROM}{where}"
+        "ORDER BY sh.id DESC LIMIT ? OFFSET ?"
     )
     try:
-        rows = execute_request(request, ())
+        count_rows = execute_request(count_request, params)
+        total: int = int(count_rows[0][0]) if count_rows else 0
+
+        rows = execute_request(page_request, (*params, per_page, (page - 1) * per_page))
     except mariadb.Error:
         logger.exception("DB reading error on the shooters table")
         raise
 
-    return [ShooterRow(*row) for row in rows or []]
+    shooters = [
+        ShooterRow(
+            row[0],
+            row[1],
+            row[2],
+            row[3],
+            row[4],
+            "" if row[4] is None else _society_label(row[4], row[5], row[6]),
+        )
+        for row in rows or []
+    ]
+    return shooters, total
+
+
+def get_shooter(shooter_id: int) -> ShooterRow | None:
+    """
+    Get one shooter with the label of his society.
+
+    Args :
+        shooter_id (int): id of the shooter (the id of the table, not the number).
+
+    Return :
+        The shooter (ShooterRow), or None if the id does not exist.
+    """
+    request = (
+        "SELECT sh.id, sh.shooter_number, sh.name, sh.birthdate, sh.society_id, "
+        f"so.name, so.location {_SHOOTERS_FROM}WHERE sh.id = ?"
+    )
+    try:
+        rows = execute_request(request, (shooter_id,))
+    except mariadb.Error:
+        logger.exception("DB reading error on the shooters table")
+        raise
+
+    if not rows:
+        return None
+
+    row = rows[0]
+    society = "" if row[4] is None else _society_label(row[4], row[5], row[6])
+    return ShooterRow(row[0], row[1], row[2], row[3], row[4], society)
+
+
+def shooter_number_exists(number: int, exclude_id: int = 0) -> bool:
+    """
+    Check if a shooter already has this number (the column is UNIQUE).
+
+    Args :
+        number (int): shooter number.
+        exclude_id (int): id of a shooter to ignore (the shooter being edited).
+
+    Return :
+        True if the number is already used (bool), else False.
+    """
+    request = "SELECT 1 FROM shooters WHERE shooter_number = ? AND id <> ? LIMIT 1"
+    try:
+        rows = execute_request(request, (number, exclude_id))
+    except mariadb.Error:
+        logger.exception("DB reading error on the shooters table")
+        raise
+
+    return bool(rows)
 
 
 def format_time(value) -> str:
@@ -919,3 +1044,174 @@ def getWeaponsRatio() -> dict:
         weapons_ratio["values"].append(row[1])
 
     return weapons_ratio
+
+
+def list_competitions() -> list[dict]:
+    request = (
+        "SELECT id, name, competition_date, is_active "
+        "FROM competitions ORDER BY competition_date DESC, id DESC"
+    )
+    rows = execute_request(request, ())
+    return [
+        {
+            "id": row[0],
+            "name": row[1],
+            "date": row[2],
+            "is_active": bool(row[3]),
+        }
+        for row in rows or []
+    ]
+
+
+def get_competition(competition_id: int) -> dict | None:
+    request = (
+        "SELECT id, name, competition_date, is_active "
+        "FROM competitions WHERE id = ?"
+    )
+    rows = execute_request(request, (competition_id,))
+    if not rows:
+        return None
+    row = rows[0]
+    return {
+        "id": row[0],
+        "name": row[1],
+        "date": row[2],
+        "is_active": bool(row[3]),
+    }
+
+
+def list_competition_categories(competition_id: int) -> list[dict]:
+    request = (
+        "SELECT c.id, c.name, c.min_age, c.max_age, c.weapon_id, w.name "
+        "FROM competition_categories c "
+        "LEFT JOIN weapons w ON w.id = c.weapon_id "
+        "WHERE c.competition_id = ? ORDER BY c.name, c.id"
+    )
+    rows = execute_request(request, (competition_id,))
+    return [
+        {
+            "id": row[0],
+            "name": row[1],
+            "min_age": row[2],
+            "max_age": row[3],
+            "weapon_id": row[4],
+            "weapon": row[5],
+        }
+        for row in rows or []
+    ]
+
+
+def list_weapons() -> list[dict]:
+    rows = execute_request("SELECT id, name FROM weapons ORDER BY name", ())
+    return [{"id": row[0], "name": row[1]} for row in rows or []]
+
+
+def _competition_program_rows(
+    request: str, params: tuple
+) -> list[dict]:
+    rows = execute_request(request, params)
+    return [
+        {
+            "id": row[0],
+            "date": row[1],
+            "start_time": format_time(row[2]),
+            "end_time": format_time(row[3]),
+            "score_base10": row[4],
+            "score_base100": row[5],
+            "shooter_id": row[6],
+            "shooter_number": row[7],
+            "shooter_name": row[8],
+            "birthdate": row[9],
+            "weapon_id": row[10],
+            "weapon": row[11],
+            "target_number": row[12],
+            "status": row[13] if len(row) > 13 else None,
+            "override_category_id": row[14] if len(row) > 14 else None,
+            "override_category": row[15] if len(row) > 15 else None,
+            "score_override": row[16] if len(row) > 16 else None,
+        }
+        for row in rows or []
+    ]
+
+
+_COMPETITION_PROGRAM_FIELDS = (
+    "p.id, p.`date`, p.start_time, p.end_time, p.score_base10, p.score_base100, "
+    "p.shooters_id, s.shooter_number, s.name, s.birthdate, p.weapon_id, w.name, "
+    "p.target_number"
+)
+
+
+def search_completed_programs(
+    competition_id: int, search: str = ""
+) -> list[dict]:
+    request = (
+        f"SELECT {_COMPETITION_PROGRAM_FIELDS} "
+        "FROM programm p "
+        "LEFT JOIN shooters s ON s.id = p.shooters_id "
+        "LEFT JOIN weapons w ON w.id = p.weapon_id "
+        "LEFT JOIN competition_programs cp "
+        "ON cp.programm_id = p.id AND cp.competition_id = ? "
+        "WHERE p.end_time IS NOT NULL AND p.score_base10 IS NOT NULL "
+        "AND cp.programm_id IS NULL "
+        "AND (? = '' OR CAST(p.id AS CHAR) LIKE ? "
+        "OR CAST(s.shooter_number AS CHAR) LIKE ? "
+        "OR COALESCE(s.name, '') LIKE ? OR COALESCE(w.name, '') LIKE ?) "
+        "ORDER BY p.`date` DESC, p.end_time DESC LIMIT 100"
+    )
+    term = f"%{search.strip()}%"
+    rows = _competition_program_rows(
+        request, (competition_id, search.strip(), term, term, term, term)
+    )
+    return rows
+
+
+def list_competition_programs(competition_id: int) -> list[dict]:
+    request = (
+        f"SELECT {_COMPETITION_PROGRAM_FIELDS}, cp.status, "
+        "cp.override_category_id, c.name, cp.score_override "
+        "FROM competition_programs cp "
+        "INNER JOIN programm p ON p.id = cp.programm_id "
+        "LEFT JOIN shooters s ON s.id = p.shooters_id "
+        "LEFT JOIN weapons w ON w.id = p.weapon_id "
+        "LEFT JOIN competition_categories c ON c.id = cp.override_category_id "
+        "WHERE cp.competition_id = ? "
+        "ORDER BY FIELD(cp.status, 'pending', 'exception', 'included'), "
+        "p.`date` DESC, p.end_time DESC"
+    )
+    return _competition_program_rows(request, (competition_id,))
+
+
+def get_active_competition_id() -> int | None:
+    rows = execute_request(
+        "SELECT id FROM competitions WHERE is_active = 1 LIMIT 1", ()
+    )
+    return int(rows[0][0]) if rows else None
+
+
+def list_active_target_programs() -> list[dict]:
+    request = (
+        "SELECT p.id, p.target_number, s.shooter_number, s.name, w.name, "
+        "COALESCE(SUM(sh.score_base10), 0), COUNT(sh.id) "
+        "FROM `current` cur "
+        "INNER JOIN programm p ON p.id = cur.programm_id "
+        "LEFT JOIN shooters s ON s.id = p.shooters_id "
+        "LEFT JOIN weapons w ON w.id = p.weapon_id "
+        "LEFT JOIN series se ON se.programm_id = p.id "
+        "LEFT JOIN shots sh ON sh.series_id = se.id "
+        "WHERE p.end_time IS NULL "
+        "GROUP BY p.id, p.target_number, s.shooter_number, s.name, w.name "
+        "ORDER BY p.target_number"
+    )
+    rows = execute_request(request, ())
+    return [
+        {
+            "id": row[0],
+            "target_number": row[1] + 1,
+            "shooter_number": row[2],
+            "shooter_name": row[3],
+            "weapon": row[4],
+            "score": int(row[5] or 0),
+            "shots": int(row[6] or 0),
+        }
+        for row in rows or []
+    ]
