@@ -85,11 +85,17 @@ def analyse_data(data: str = "") -> None:
         "_PRST": True,
         "_SHOT": True,
     }.get(dataType):
-        target_number = int(row[1])  # base‑0 index
-        if not (0 <= target_number < len(targets)):
-            logger.error("target number invalid in the listener : %r", target_number)
+        try:
+            target_number = int(row[1])  # base‑0 index
+            if not (0 <= target_number < len(targets)):
+                logger.error(
+                    "target number invalid in the listener : %r", target_number
+                )
+                return
+            shooter_number = int(row[3])
+        except IndexError:
+            logger.error("Somethings goes wrong with the target number of the shooter")
             return
-        shooter_number = int(row[3])
     else:
         return
     try:
