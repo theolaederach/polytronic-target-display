@@ -13,7 +13,15 @@
             th, td { padding: .5rem; border: 1px solid #cbd5e1; text-align: left; }
             .print-actions { margin-bottom: 1.5rem; }
             @media print {
-                body { background: white; color: black; }
+                html, body { background: #fff !important; color: #000 !important; color-scheme: light; }
+                *, *::before, *::after {
+                    background: #fff !important;
+                    border-radius: 0 !important;
+                    box-shadow: none !important;
+                    color: #000 !important;
+                    text-shadow: none !important;
+                }
+                th, td { border-color: #000 !important; }
                 main { margin: 0; padding: 0; }
                 .print-actions { display: none; }
                 h2 { break-after: avoid; }
