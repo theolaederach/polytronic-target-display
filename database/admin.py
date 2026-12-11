@@ -392,6 +392,39 @@ def update_shooter(
             conn.close()
 
 
+def create_shooter(
+    number: int,
+    name: str | None,
+    birthdate: date | None,
+    society_id: int | None,
+) -> int | None:
+    """Insert a shooter and return its id, or None if the insert failed."""
+    conn: mariadb.Connection | None = None
+
+    try:
+        conn = _get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO shooters "
+                "(shooter_number, name, birthdate, society_id) VALUES (?, ?, ?, ?)",
+                (number, name, birthdate, society_id),
+            )
+            shooter_id: int | None = cursor.lastrowid
+
+        conn.commit()
+        return shooter_id
+
+    except mariadb.Error:
+        logger.exception("DB writing error (create_shooter)")
+        if conn:
+            conn.rollback()
+        return None
+
+    finally:
+        if conn:
+            conn.close()
+
+
 def create_competition(name: str, competition_date: date) -> int | None:
     conn: mariadb.Connection | None = None
     try:

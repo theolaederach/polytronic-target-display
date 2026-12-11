@@ -10,6 +10,28 @@
 
     const editForm = document.getElementById("edit-shooter-form");
     const idBadge = document.getElementById("shooter-dialog-id");
+    const heading = document.getElementById("shooter-dialog-heading");
+    const saveButton = document.getElementById("save-shooter-button");
+    const createButton = document.getElementById("create-shooter-button");
+
+    createButton.addEventListener("click", () => {
+        editForm.action = createButton.dataset.createUrl;
+        editForm.elements["number"].value = "";
+        editForm.elements["name"].value = "";
+        editForm.elements["birthdate"].value = "";
+        editForm.elements["society"].value = "";
+
+        const errors = dialog.querySelector("[data-edit-errors]");
+        if (errors) errors.remove();
+
+        idBadge.textContent = "";
+        heading.textContent = "Create shooter";
+        saveButton.textContent = "Create shooter";
+        dialog.showModal();
+        if (window.matchMedia("(hover: hover)").matches) {
+            editForm.elements["number"].focus();
+        }
+    });
 
     /**
      * Fill the popup with the data of a table row, then open it.
@@ -31,6 +53,8 @@
         if (errors) errors.remove();
 
         idBadge.textContent = `#${data.shooterId}`;
+        heading.textContent = "Edit shooter";
+        saveButton.textContent = "Save changes";
         dialog.showModal();
 
         // with a mouse : ready to type. On a touch screen we do not focus the
