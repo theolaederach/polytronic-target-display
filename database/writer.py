@@ -30,6 +30,33 @@ def getShooterByNumber(shooter_number: int) -> tuple[int, str]:
         return (0, "???")
 
 
+def queue_program_for_active_competition(programm_id: int) -> bool:
+    conn: mariadb.Connection | None = None
+    try:
+        conn = _get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "INSERT IGNORE INTO competition_programs "
+                "(competition_id, programm_id, status) "
+                "SELECT c.id, p.id, 'pending' "
+                "FROM competitions c "
+                "INNER JOIN programm p ON p.id = ? "
+                "WHERE c.is_active = 1 AND p.end_time IS NOT NULL "
+                "AND p.score_base10 IS NOT NULL",
+                (programm_id,),
+            )
+        conn.commit()
+        return True
+    except mariadb.Error:
+        logger.exception("DB writing error (queue_program_for_active_competition)")
+        if conn:
+            conn.rollback()
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+
 class InitTarget:
     """
     State manager and writer for a specific target.
@@ -255,6 +282,11 @@ class InitTarget:
             update_query,
             (score_base10, score_base100, time, self.current_programm_id),
         )
+        if not queue_program_for_active_competition(self.current_programm_id):
+            logger.error(
+                "Finished program %r could not be proposed for the active competition",
+                self.current_programm_id,
+            )
 
     def shot(
         self,

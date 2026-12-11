@@ -1044,3 +1044,174 @@ def getWeaponsRatio() -> dict:
         weapons_ratio["values"].append(row[1])
 
     return weapons_ratio
+
+
+def list_competitions() -> list[dict]:
+    request = (
+        "SELECT id, name, competition_date, is_active "
+        "FROM competitions ORDER BY competition_date DESC, id DESC"
+    )
+    rows = execute_request(request, ())
+    return [
+        {
+            "id": row[0],
+            "name": row[1],
+            "date": row[2],
+            "is_active": bool(row[3]),
+        }
+        for row in rows or []
+    ]
+
+
+def get_competition(competition_id: int) -> dict | None:
+    request = (
+        "SELECT id, name, competition_date, is_active "
+        "FROM competitions WHERE id = ?"
+    )
+    rows = execute_request(request, (competition_id,))
+    if not rows:
+        return None
+    row = rows[0]
+    return {
+        "id": row[0],
+        "name": row[1],
+        "date": row[2],
+        "is_active": bool(row[3]),
+    }
+
+
+def list_competition_categories(competition_id: int) -> list[dict]:
+    request = (
+        "SELECT c.id, c.name, c.min_age, c.max_age, c.weapon_id, w.name "
+        "FROM competition_categories c "
+        "LEFT JOIN weapons w ON w.id = c.weapon_id "
+        "WHERE c.competition_id = ? ORDER BY c.name, c.id"
+    )
+    rows = execute_request(request, (competition_id,))
+    return [
+        {
+            "id": row[0],
+            "name": row[1],
+            "min_age": row[2],
+            "max_age": row[3],
+            "weapon_id": row[4],
+            "weapon": row[5],
+        }
+        for row in rows or []
+    ]
+
+
+def list_weapons() -> list[dict]:
+    rows = execute_request("SELECT id, name FROM weapons ORDER BY name", ())
+    return [{"id": row[0], "name": row[1]} for row in rows or []]
+
+
+def _competition_program_rows(
+    request: str, params: tuple
+) -> list[dict]:
+    rows = execute_request(request, params)
+    return [
+        {
+            "id": row[0],
+            "date": row[1],
+            "start_time": format_time(row[2]),
+            "end_time": format_time(row[3]),
+            "score_base10": row[4],
+            "score_base100": row[5],
+            "shooter_id": row[6],
+            "shooter_number": row[7],
+            "shooter_name": row[8],
+            "birthdate": row[9],
+            "weapon_id": row[10],
+            "weapon": row[11],
+            "target_number": row[12],
+            "status": row[13] if len(row) > 13 else None,
+            "override_category_id": row[14] if len(row) > 14 else None,
+            "override_category": row[15] if len(row) > 15 else None,
+            "score_override": row[16] if len(row) > 16 else None,
+        }
+        for row in rows or []
+    ]
+
+
+_COMPETITION_PROGRAM_FIELDS = (
+    "p.id, p.`date`, p.start_time, p.end_time, p.score_base10, p.score_base100, "
+    "p.shooters_id, s.shooter_number, s.name, s.birthdate, p.weapon_id, w.name, "
+    "p.target_number"
+)
+
+
+def search_completed_programs(
+    competition_id: int, search: str = ""
+) -> list[dict]:
+    request = (
+        f"SELECT {_COMPETITION_PROGRAM_FIELDS} "
+        "FROM programm p "
+        "LEFT JOIN shooters s ON s.id = p.shooters_id "
+        "LEFT JOIN weapons w ON w.id = p.weapon_id "
+        "LEFT JOIN competition_programs cp "
+        "ON cp.programm_id = p.id AND cp.competition_id = ? "
+        "WHERE p.end_time IS NOT NULL AND p.score_base10 IS NOT NULL "
+        "AND cp.programm_id IS NULL "
+        "AND (? = '' OR CAST(p.id AS CHAR) LIKE ? "
+        "OR CAST(s.shooter_number AS CHAR) LIKE ? "
+        "OR COALESCE(s.name, '') LIKE ? OR COALESCE(w.name, '') LIKE ?) "
+        "ORDER BY p.`date` DESC, p.end_time DESC LIMIT 100"
+    )
+    term = f"%{search.strip()}%"
+    rows = _competition_program_rows(
+        request, (competition_id, search.strip(), term, term, term, term)
+    )
+    return rows
+
+
+def list_competition_programs(competition_id: int) -> list[dict]:
+    request = (
+        f"SELECT {_COMPETITION_PROGRAM_FIELDS}, cp.status, "
+        "cp.override_category_id, c.name, cp.score_override "
+        "FROM competition_programs cp "
+        "INNER JOIN programm p ON p.id = cp.programm_id "
+        "LEFT JOIN shooters s ON s.id = p.shooters_id "
+        "LEFT JOIN weapons w ON w.id = p.weapon_id "
+        "LEFT JOIN competition_categories c ON c.id = cp.override_category_id "
+        "WHERE cp.competition_id = ? "
+        "ORDER BY FIELD(cp.status, 'pending', 'exception', 'included'), "
+        "p.`date` DESC, p.end_time DESC"
+    )
+    return _competition_program_rows(request, (competition_id,))
+
+
+def get_active_competition_id() -> int | None:
+    rows = execute_request(
+        "SELECT id FROM competitions WHERE is_active = 1 LIMIT 1", ()
+    )
+    return int(rows[0][0]) if rows else None
+
+
+def list_active_target_programs() -> list[dict]:
+    request = (
+        "SELECT p.id, p.target_number, s.shooter_number, s.name, w.name, "
+        "COALESCE(SUM(sh.score_base10), 0), COUNT(sh.id) "
+        "FROM `current` cur "
+        "INNER JOIN programm p ON p.id = cur.programm_id "
+        "LEFT JOIN shooters s ON s.id = p.shooters_id "
+        "LEFT JOIN weapons w ON w.id = p.weapon_id "
+        "LEFT JOIN series se ON se.programm_id = p.id "
+        "LEFT JOIN shots sh ON sh.series_id = se.id "
+        "WHERE p.end_time IS NULL "
+        "GROUP BY p.id, p.target_number, s.shooter_number, s.name, w.name "
+        "ORDER BY p.target_number"
+    )
+    rows = execute_request(request, ())
+    return [
+        {
+            "id": row[0],
+            "target_number": row[1] + 1,
+            "shooter_number": row[2],
+            "shooter_name": row[3],
+            "weapon": row[4],
+            "score": int(row[5] or 0),
+            "shots": int(row[6] or 0),
+        }
+        for row in rows or []
+    ]

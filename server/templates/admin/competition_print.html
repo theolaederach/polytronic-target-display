@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>{{ competition.name }} — résultats</title>
+        <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+        <style>
+            body { background: white; color: #172033; }
+            main { max-width: 1000px; margin: 2rem auto; padding: 1rem; }
+            h1, h2 { color: #172033; }
+            table { width: 100%; border-collapse: collapse; margin-bottom: 2rem; }
+            th, td { padding: .5rem; border: 1px solid #cbd5e1; text-align: left; }
+            .print-actions { margin-bottom: 1.5rem; }
+            @media print {
+                body { background: white; color: black; }
+                main { margin: 0; padding: 0; }
+                .print-actions { display: none; }
+                h2 { break-after: avoid; }
+                tr { break-inside: avoid; }
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <div class="print-actions">
+                <button type="button" class="btn btn-primary" onclick="window.print()">Imprimer ou enregistrer en PDF</button>
+                <a class="btn btn-secondary" href="{{ url_for('.competition_page', competition_id=competition.id) }}">Retour à la compétition</a>
+            </div>
+            <h1>{{ competition.name }}</h1>
+            <p>{{ competition.date.strftime("%d.%m.%Y") }}</p>
+            {% for ranking in rankings %}
+            <h2>{{ ranking.category.name }}</h2>
+            {% if ranking.entries %}
+            <table>
+                <thead><tr><th>Rang</th><th>Tireur</th><th>Score</th></tr></thead>
+                <tbody>
+                    {% for entry in ranking.entries %}
+                    <tr>
+                        <td>{{ entry.place }}</td>
+                        <td>{{ entry.shooter_name or "Tireur #" ~ entry.shooter_number }}</td>
+                        <td>{{ entry.result_score }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p>Aucun résultat classé.</p>
+            {% endif %}
+            {% endfor %}
+        </main>
+    </body>
+</html>

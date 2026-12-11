@@ -390,3 +390,183 @@ def update_shooter(
         # give the connection back to the pool
         if conn:
             conn.close()
+
+
+def create_competition(name: str, competition_date: date) -> int | None:
+    conn: mariadb.Connection | None = None
+    try:
+        conn = _get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO competitions (name, competition_date) VALUES (?, ?)",
+                (name, competition_date),
+            )
+            competition_id = cursor.lastrowid
+        conn.commit()
+        return competition_id
+    except mariadb.Error:
+        logger.exception("DB writing error (create_competition)")
+        if conn:
+            conn.rollback()
+        return None
+    finally:
+        if conn:
+            conn.close()
+
+
+def create_competition_category(
+    competition_id: int,
+    name: str,
+    min_age: int | None,
+    max_age: int | None,
+    weapon_id: int | None,
+) -> int | None:
+    conn: mariadb.Connection | None = None
+    try:
+        conn = _get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO competition_categories "
+                "(competition_id, name, min_age, max_age, weapon_id) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (competition_id, name, min_age, max_age, weapon_id),
+            )
+            category_id = cursor.lastrowid
+        conn.commit()
+        return category_id
+    except mariadb.Error:
+        logger.exception("DB writing error (create_competition_category)")
+        if conn:
+            conn.rollback()
+        return None
+    finally:
+        if conn:
+            conn.close()
+
+
+def set_competition_active(competition_id: int, active: bool) -> bool:
+    conn: mariadb.Connection | None = None
+    try:
+        conn = _get_connection()
+        with conn.cursor() as cursor:
+            if active:
+                cursor.execute(
+                    "UPDATE competitions SET is_active = 0 WHERE is_active = 1"
+                )
+            cursor.execute(
+                "UPDATE competitions SET is_active = ? WHERE id = ?",
+                (int(active), competition_id),
+            )
+            if cursor.rowcount != 1:
+                conn.rollback()
+                return False
+        conn.commit()
+        return True
+    except mariadb.Error:
+        logger.exception("DB writing error (set_competition_active)")
+        if conn:
+            conn.rollback()
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+
+def save_competition_program(
+    competition_id: int,
+    programm_id: int,
+    status: str,
+    override_category_id: int | None = None,
+) -> bool:
+    if status not in {"pending", "included", "exception"}:
+        logger.error("Invalid competition program status: %r", status)
+        return False
+
+    conn: mariadb.Connection | None = None
+    try:
+        conn = _get_connection()
+        with conn.cursor() as cursor:
+            if override_category_id is not None:
+                cursor.execute(
+                    "SELECT 1 FROM competition_categories "
+                    "WHERE id = ? AND competition_id = ?",
+                    (override_category_id, competition_id),
+                )
+                if cursor.fetchone() is None:
+                    conn.rollback()
+                    return False
+            cursor.execute(
+                "INSERT INTO competition_programs "
+                "(competition_id, programm_id, status, override_category_id) "
+                "VALUES (?, ?, ?, ?) "
+                "ON DUPLICATE KEY UPDATE status = VALUES(status), "
+                "override_category_id = VALUES(override_category_id)",
+                (competition_id, programm_id, status, override_category_id),
+            )
+        conn.commit()
+        return True
+    except mariadb.Error:
+        logger.exception("DB writing error (save_competition_program)")
+        if conn:
+            conn.rollback()
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+
+def remove_competition_program(competition_id: int, programm_id: int) -> bool:
+    conn: mariadb.Connection | None = None
+    try:
+        conn = _get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "DELETE FROM competition_programs "
+                "WHERE competition_id = ? AND programm_id = ?",
+                (competition_id, programm_id),
+            )
+            if cursor.rowcount != 1:
+                conn.rollback()
+                return False
+        conn.commit()
+        return True
+    except mariadb.Error:
+        logger.exception("DB writing error (remove_competition_program)")
+        if conn:
+            conn.rollback()
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+
+def set_competition_program_score(
+    competition_id: int, programm_id: int, score: int | None
+) -> bool:
+    conn: mariadb.Connection | None = None
+    try:
+        conn = _get_connection()
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT 1 FROM competition_programs "
+                "WHERE competition_id = ? AND programm_id = ? AND status <> 'pending'",
+                (competition_id, programm_id),
+            )
+            if cursor.fetchone() is None:
+                conn.rollback()
+                return False
+            cursor.execute(
+                "UPDATE competition_programs SET score_override = ? "
+                "WHERE competition_id = ? AND programm_id = ?",
+                (score, competition_id, programm_id),
+            )
+        conn.commit()
+        return True
+    except mariadb.Error:
+        logger.exception("DB writing error (set_competition_program_score)")
+        if conn:
+            conn.rollback()
+        return False
+    finally:
+        if conn:
+            conn.close()
