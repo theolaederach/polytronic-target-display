@@ -119,7 +119,7 @@ def main_page():
         else societies
     )
     return render_template(
-        "admin/accueil.html", shooters=shooters, groups=groups, societies=societies
+        "admin/home.html", shooters=shooters, groups=groups, societies=societies
     )
 
 

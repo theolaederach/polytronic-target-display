@@ -75,13 +75,17 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for i in range(5) %}
+                    {% for result in best_results %}
                     <tr>
                         <td>{{ loop.index }}</td>
-                        <td>x</td>
-                        <td>x</td>
-                        <td>x</td>
-                        <td class="num">0</td>
+                        <td>{{ result.shooter }}</td>
+                        <td>{{ result.weapon }}</td>
+                        <td>{{ result.category }}</td>
+                        <td class="num">{{ result.score }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5">No results for today.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

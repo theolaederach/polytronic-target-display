@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 
@@ -8,13 +9,43 @@ import database.reader as r
 
 load_dotenv()
 try:
-    numberOfTarget = int(
-        (os.getenv("NumberOfTarget", "5")),
-    )
+    numberOfTarget = int(os.getenv("NumberOfTarget", "5"))
 except TypeError:
     numberOfTarget = 5
 
 routes = Blueprint("default_routes", __name__, template_folder="templates")
+
+from database.connection import execute_request
+
+
+def get_best_results():
+    """Return list of best shooters for today with average score per weapon/category."""
+    today = datetime.date.today().strftime("%Y-%m-%d")
+    query = (
+        "SELECT s.shooter_number, w.abbreviation, p.target_type, AVG(sh.score_base10) AS avg_score "
+        "FROM shots sh "
+        "JOIN series se ON sh.series_id = se.id "
+        "JOIN programm p ON se.programm_id = p.id "
+        "JOIN shooters s ON p.shooters_id = s.id "
+        "JOIN weapons w ON p.weapon_id = w.id "
+        "WHERE p.date = ? "
+        "GROUP BY s.id, w.id, p.target_type "
+        "ORDER BY avg_score DESC "
+        "LIMIT 5"
+    )
+    rows = execute_request(query, (today,))
+    results = []
+    for row in rows:
+        shooter_number, weapon, category, avg_score = row
+        results.append(
+            {
+                "shooter": shooter_number,
+                "weapon": weapon,
+                "category": category,
+                "score": round(avg_score, 2) if avg_score is not None else 0,
+            }
+        )
+    return results
 
 
 @routes.route("/")
@@ -28,7 +59,10 @@ def home():
         "programm_counter": r.getProgrammCountByTarget(),
         "weapons_charts": r.getWeaponsRatio(),
     }
-    return render_template("home.html", weather=weather_data, charts=chart_data)
+    best_results = get_best_results()
+    return render_template(
+        "home.html", weather=weather_data, charts=chart_data, best_results=best_results
+    )
 
 
 @routes.route("/target")
