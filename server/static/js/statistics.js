@@ -1,4 +1,16 @@
 document.addEventListener("DOMContentLoaded", () => {
+  const profile_dialog = document.getElementById("shooter-profile-dialog");
+  const open_profile_button = document.querySelector("[data-open-shooter-profile]");
+  if (profile_dialog && open_profile_button) {
+    open_profile_button.addEventListener("click", () => profile_dialog.showModal());
+    profile_dialog.querySelector("[data-close]").addEventListener("click", () => {
+      profile_dialog.close();
+    });
+    profile_dialog.addEventListener("click", (event) => {
+      if (event.target === profile_dialog) profile_dialog.close();
+    });
+  }
+
   const shooter_selector = document.getElementById("shooter_selector");
   const dates_selector = document.getElementById("dates_selector");
   const api_shooters = "/api/shooters/name/all";

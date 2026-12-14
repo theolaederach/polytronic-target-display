@@ -9,16 +9,18 @@ routes = Blueprint("statistics", __name__, template_folder="templates")
 @routes.route("/<int:shooter_id>/<string:date>")
 def getStatistics(shooter_id=None, date=None):
     if shooter_id and date:
-        shooter_info = r.getShooterWithId(shooter_id)
-        if shooter_info is not None:
-            shooter_number, name = shooter_info
-        else:
-            shooter_number, name = (None, "")
+        shooter_profile = r.get_shooter(shooter_id)
+        shooter_name = (
+            shooter_profile.name
+            if shooter_profile is not None and shooter_profile.name
+            else ""
+        )
         data_shots = {
             "shooter_id": shooter_id,
             "date": date,
-            "shooter_number": shooter_number,
-            "shooter_name": name,
+            "shooter_number": shooter_profile.number if shooter_profile else None,
+            "shooter_name": shooter_name,
+            "shooter_profile": shooter_profile,
             "shots": r.getAllShots(int(shooter_id), date),
             "programm": r.getAllProgramm(int(shooter_id), date),
         }

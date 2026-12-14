@@ -19,6 +19,43 @@
 {% if data %}
 <div class="container" style="width: 100%">
     <h1>{{ data.shooter_name }}</h1>
+    {% if data.shooter_profile %}
+    <button type="button" data-open-shooter-profile>
+        Shooter profile
+    </button>
+    <dialog
+        id="shooter-profile-dialog"
+        class="modal"
+        aria-labelledby="shooter-profile-title"
+    >
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="shooter-profile-title">Shooter profile</h2>
+                <button
+                    type="button"
+                    class="modal-close"
+                    data-close
+                    aria-label="Close"
+                >
+                    &times;
+                </button>
+            </div>
+            <dl>
+                <dt>Name</dt>
+                <dd>{{ data.shooter_profile.name or '—' }}</dd>
+                <dt>Number</dt>
+                <dd>{{ data.shooter_profile.number }}</dd>
+                <dt>Birth date</dt>
+                <dd>
+                    {{ data.shooter_profile.birthdate.strftime('%d.%m.%Y')
+                    if data.shooter_profile.birthdate else '—' }}
+                </dd>
+                <dt>Society</dt>
+                <dd>{{ data.shooter_profile.society or '—' }}</dd>
+            </dl>
+        </div>
+    </dialog>
+    {% endif %}
     <canvas id="shots_stats"></canvas>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="{{ url_for('static', filename='js/graphs.js') }}"></script>
