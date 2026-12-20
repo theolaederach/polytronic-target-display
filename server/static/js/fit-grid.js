@@ -5,7 +5,7 @@
     if (!container) return;
 
     function fit() {
-        const items = container.querySelectorAll(".element");
+        const items = container.querySelectorAll(".element:not([hidden])");
         const n = items.length;
         if (n === 0) return;
 
@@ -51,6 +51,11 @@
     }
 
     new ResizeObserver(fit).observe(container);
+    new MutationObserver(fit).observe(container, {
+        attributes: true,
+        attributeFilter: ["hidden"],
+        subtree: true,
+    });
     window.addEventListener("resize", fit);
     fit();
 })();
