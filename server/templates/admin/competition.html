@@ -90,6 +90,148 @@
         </section>
 
         <section class="container">
+            <h2>Target display widget</h2>
+            <p class="muted">
+                Build an ordered slideshow shown after the target grid. Every display
+                uses the same delay and follows the same slide schedule.
+            </p>
+            <form
+                method="post"
+                action="{{ url_for('.save_competition_widget_route', competition_id=competition.id) }}"
+                enctype="multipart/form-data"
+                id="widget-slideshow-form"
+                class="stacked-form"
+            >
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <label class="widget-enable">
+                    <input
+                        type="checkbox"
+                        name="widget_enabled"
+                        value="1"
+                        {% if widget.enabled %}checked{% endif %}
+                    />
+                    Enable widget on target displays
+                </label>
+                <div class="form-field">
+                    <label for="widget-delay">Slide delay (seconds)</label>
+                    <input
+                        id="widget-delay"
+                        type="number"
+                        name="delay_seconds"
+                        min="3"
+                        max="120"
+                        value="{{ widget.delay_seconds }}"
+                        required
+                    />
+                </div>
+                <p class="muted">The slideshow loops continuously. Delay applies to every slide.</p>
+                <div id="widget-slides" class="widget-slides">
+                    {% for slide in widget.slides %}
+                    <article class="widget-slide" data-widget-slide>
+                        <input
+                            type="hidden"
+                            value="{{ slide.id }}"
+                            data-name-key="slide_id"
+                        />
+                        <div class="form-field">
+                            <label>Slide type</label>
+                            <select data-name-key="slide_type" data-slide-type>
+                                <option value="leaderboard" {% if slide.type == "leaderboard" %}selected{% endif %}>Category top five</option>
+                                <option value="image" {% if slide.type == "image" %}selected{% endif %}>Image</option>
+                                <option value="text" {% if slide.type == "text" %}selected{% endif %}>Custom text</option>
+                            </select>
+                        </div>
+                        <div class="form-field" data-slide-field="leaderboard">
+                            <label>Competition category</label>
+                            <select data-name-key="category_id">
+                                <option value="">Select a category</option>
+                                {% for category in categories %}
+                                <option value="{{ category.id }}" {% if slide.category_id == category.id %}selected{% endif %}>{{ category.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-field" data-slide-field="text">
+                            <label>Text (basic Markdown: headings, **bold**, *italic*)</label>
+                            <textarea data-name-key="content" rows="5" maxlength="10000">{{ slide.content or "" }}</textarea>
+                        </div>
+                        <div class="form-field" data-slide-field="image">
+                            {% if slide.image_path %}
+                            <img
+                                class="widget-image-preview"
+                                src="{{ url_for('static', filename=slide.image_path) }}"
+                                alt="Current slide image"
+                            />
+                            <p class="muted">Choose a new file to replace this image.</p>
+                            {% endif %}
+                            <label>Upload image (PNG, JPEG, GIF, or WebP; up to 5 MB)</label>
+                            <input
+                                type="file"
+                                data-name-key="image"
+                                accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp"
+                            />
+                        </div>
+                        <div class="widget-slide-actions">
+                            <button type="button" class="btn btn-secondary" data-slide-up>Move up</button>
+                            <button type="button" class="btn btn-secondary" data-slide-down>Move down</button>
+                            <button type="button" class="btn btn-danger" data-slide-remove>Remove</button>
+                        </div>
+                    </article>
+                    {% endfor %}
+                </div>
+                <input
+                    type="hidden"
+                    id="widget-slide-count"
+                    name="slide_count"
+                    value="{{ widget.slides|length }}"
+                />
+                <div class="widget-form-actions">
+                    <button type="button" id="widget-add-slide" class="btn btn-secondary">Add slide</button>
+                    <button type="submit" class="btn btn-primary">Save widget</button>
+                </div>
+            </form>
+
+            <template id="widget-slide-template">
+                <article class="widget-slide" data-widget-slide>
+                    <input type="hidden" value="" data-name-key="slide_id" />
+                    <div class="form-field">
+                        <label>Slide type</label>
+                        <select data-name-key="slide_type" data-slide-type>
+                            <option value="leaderboard">Category top five</option>
+                            <option value="image">Image</option>
+                            <option value="text">Custom text</option>
+                        </select>
+                    </div>
+                    <div class="form-field" data-slide-field="leaderboard">
+                        <label>Competition category</label>
+                        <select data-name-key="category_id">
+                            <option value="">Select a category</option>
+                            {% for category in categories %}
+                            <option value="{{ category.id }}">{{ category.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-field" data-slide-field="text">
+                        <label>Text (basic Markdown: headings, **bold**, *italic*)</label>
+                        <textarea data-name-key="content" rows="5" maxlength="10000"></textarea>
+                    </div>
+                    <div class="form-field" data-slide-field="image">
+                        <label>Upload image (PNG, JPEG, GIF, or WebP; up to 5 MB)</label>
+                        <input
+                            type="file"
+                            data-name-key="image"
+                            accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp"
+                        />
+                    </div>
+                    <div class="widget-slide-actions">
+                        <button type="button" class="btn btn-secondary" data-slide-up>Move up</button>
+                        <button type="button" class="btn btn-secondary" data-slide-down>Move down</button>
+                        <button type="button" class="btn btn-danger" data-slide-remove>Remove</button>
+                    </div>
+                </article>
+            </template>
+        </section>
+
+        <section class="container">
             <h2>Sous-catégories</h2>
             {% if categories %}
             <div class="table-wrapper">
@@ -304,7 +446,10 @@
 {% endblock %}
 
 {% block scripts %}
-{% if competition and competition.is_active %}
+{% if competition %}
+<script src="{{ url_for('static', filename='js/widget-admin.js') }}"></script>
+{% if competition.is_active %}
 <script src="{{ url_for('static', filename='js/competition.js') }}"></script>
+{% endif %}
 {% endif %}
 {% endblock %}

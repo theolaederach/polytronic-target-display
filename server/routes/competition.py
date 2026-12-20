@@ -3,10 +3,13 @@
 import csv
 import io
 import logging
-from datetime import date, datetime
+from datetime import date
+from pathlib import Path
+from uuid import uuid4
 
 from flask import (
     Blueprint,
+    current_app,
     flash,
     g,
     jsonify,
@@ -26,6 +29,15 @@ from database.admin import (
     set_competition_active,
     set_competition_program_score,
 )
+from database.widget import (
+    DEFAULT_DELAY_SECONDS,
+    MAX_DELAY_SECONDS,
+    MAX_SLIDES,
+    MAX_TEXT_LENGTH,
+    MIN_DELAY_SECONDS,
+    get_competition_widget,
+    save_competition_widget as persist_competition_widget,
+)
 from database.reader import (
     get_active_competition_id,
     get_competition,
@@ -36,100 +48,22 @@ from database.reader import (
     list_weapons,
     search_completed_programs,
 )
+from server.competition_rankings import (
+    competition_rankings as _competition_rankings,
+    program_matches_category as _program_matches_category,
+)
 
 logger = logging.getLogger(__name__)
 
-
-def _as_date(value: date | str | None) -> date | None:
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    if isinstance(value, str):
-        try:
-            return date.fromisoformat(value)
-        except ValueError:
-            return None
-    return None
-
-
-def _age_on(birthdate: date | str | None, reference_date: date) -> int | None:
-    parsed_birthdate = _as_date(birthdate)
-    if parsed_birthdate is None or parsed_birthdate > reference_date:
-        return None
-    return (
-        reference_date.year
-        - parsed_birthdate.year
-        - (
-            (reference_date.month, reference_date.day)
-            < (parsed_birthdate.month, parsed_birthdate.day)
-        )
-    )
-
-
-def _program_matches_category(
-    program: dict, category: dict, competition_date: date
-) -> bool:
-    weapon_id = category["weapon_id"]
-    if weapon_id is not None and program["weapon_id"] != weapon_id:
-        return False
-
-    min_age = category["min_age"]
-    max_age = category["max_age"]
-    if min_age is None and max_age is None:
-        return True
-
-    age = _age_on(program["birthdate"], competition_date)
-    return (
-        age is not None
-        and (min_age is None or age >= min_age)
-        and (max_age is None or age <= max_age)
-    )
-
-
-def _competition_rankings(
-    competition: dict, categories: list[dict], programs: list[dict]
-) -> list[dict]:
-    standings: list[dict] = []
-    for category in categories:
-        best_by_shooter: dict[int, dict] = {}
-        for program in programs:
-            if program["status"] not in {"included", "exception"}:
-                continue
-            matches = _program_matches_category(program, category, competition["date"])
-            manually_assigned = program["override_category_id"] == category["id"]
-            if not matches and not manually_assigned:
-                continue
-            shooter_id = program["shooter_id"]
-            result_score = (
-                program["score_override"]
-                if program["score_override"] is not None
-                else program["score_base10"]
-            )
-            if shooter_id is None or result_score is None:
-                continue
-            current = best_by_shooter.get(shooter_id)
-            if current is None or result_score > current["result_score"]:
-                best_by_shooter[shooter_id] = {
-                    **program,
-                    "result_score": result_score,
-                }
-
-        ranked = sorted(
-            best_by_shooter.values(),
-            key=lambda row: row["result_score"],
-            reverse=True,
-        )
-        entries = []
-        previous_score = None
-        place = 0
-        for index, program in enumerate(ranked, start=1):
-            if program["result_score"] != previous_score:
-                place = index
-                previous_score = program["result_score"]
-            entries.append({**program, "place": place})
-        standings.append({"category": category, "entries": entries})
-    return standings
+MAX_WIDGET_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_WIDGET_UPLOAD_BYTES = 20 * 1024 * 1024
+ALLOWED_WIDGET_IMAGE_SIGNATURES = {
+    ".png": (b"\x89PNG\r\n\x1a\n",),
+    ".jpg": (b"\xff\xd8\xff",),
+    ".jpeg": (b"\xff\xd8\xff",),
+    ".gif": (b"GIF87a", b"GIF89a"),
+    ".webp": (b"RIFF",),
+}
 
 
 def _render_competition_page(selected_id: int | None = None, search: str = "") -> str:
@@ -176,6 +110,15 @@ def _render_competition_page(selected_id: int | None = None, search: str = "") -
             _competition_rankings(competition, categories, programs)
             if competition
             else []
+        ),
+        widget=(
+            get_competition_widget(competition["id"])
+            if competition
+            else {
+                "enabled": False,
+                "delay_seconds": DEFAULT_DELAY_SECONDS,
+                "slides": [],
+            }
         ),
         weapons=list_weapons(),
         search=search,
@@ -436,6 +379,241 @@ def correct_competition_program_score(
     )
 
 
+def _widget_image_type_is_valid(filename: str, data: bytes) -> bool:
+    """Validate an uploaded image using its extension and file signature."""
+    extension = Path(filename).suffix.lower()
+    if extension not in ALLOWED_WIDGET_IMAGE_SIGNATURES:
+        return False
+    if extension == ".webp":
+        return data.startswith(b"RIFF") and data[8:12] == b"WEBP"
+    return any(
+        data.startswith(signature)
+        for signature in ALLOWED_WIDGET_IMAGE_SIGNATURES[extension]
+    )
+
+
+def _delete_widget_image(image_path: str) -> bool:
+    """Delete an unreferenced widget image without leaving its upload directory."""
+    static_root = Path(current_app.static_folder or "static").resolve()
+    widget_root = (static_root / "uploads" / "widgets").resolve()
+    image = (static_root / image_path).resolve()
+    if widget_root not in image.parents:
+        logger.error(
+            "Refusing to delete widget image outside upload directory: %s",
+            image_path,
+        )
+        return False
+    try:
+        image.unlink(missing_ok=True)
+        return True
+    except OSError:
+        logger.exception("Could not remove unused widget image %s", image_path)
+        return False
+
+
+def save_competition_widget_route(competition_id: int) -> Response:
+    """Validate and save the ordered widget slides for a competition."""
+    competition = get_competition(competition_id)
+    if competition is None:
+        flash("This competition does not exist.", "error")
+        return redirect(url_for(".competition_page"), code=303)
+
+    if request.content_length and request.content_length > MAX_WIDGET_UPLOAD_BYTES:
+        flash("The combined image uploads must be 20 MB or smaller.", "error")
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
+        )
+
+    raw_delay = request.form.get("delay_seconds", "").strip()
+    if (
+        len(raw_delay) > 3
+        or not raw_delay.isascii()
+        or not raw_delay.isdigit()
+    ):
+        flash("The slide delay must be a whole number of seconds.", "error")
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
+        )
+    delay_seconds = int(raw_delay)
+    if not MIN_DELAY_SECONDS <= delay_seconds <= MAX_DELAY_SECONDS:
+        flash("The slide delay must be between 3 and 120 seconds.", "error")
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
+        )
+
+    raw_count = request.form.get("slide_count", "").strip()
+    if (
+        len(raw_count) > 2
+        or not raw_count.isascii()
+        or not raw_count.isdigit()
+    ):
+        flash("The slideshow entries are invalid.", "error")
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
+        )
+    slide_count = int(raw_count)
+    if slide_count > MAX_SLIDES:
+        flash(f"A slideshow can contain no more than {MAX_SLIDES} entries.", "error")
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
+        )
+
+    current_widget = get_competition_widget(competition_id)
+    existing_slides = {slide["id"]: slide for slide in current_widget["slides"]}
+    categories = list_competition_categories(competition_id)
+    category_ids = {category["id"] for category in categories}
+    seen_slide_ids: set[int] = set()
+    slides: list[dict] = []
+    pending_uploads: list[tuple[int, str, bytes]] = []
+    errors: list[str] = []
+    total_upload_bytes = 0
+
+    for index in range(slide_count):
+        slide_type = request.form.get(f"slide_type_{index}", "")
+        if slide_type not in {"leaderboard", "image", "text"}:
+            errors.append(f"Entry {index + 1}: choose a valid slide type.")
+            continue
+
+        raw_slide_id = request.form.get(f"slide_id_{index}", "").strip()
+        slide_id = None
+        old_slide = None
+        if raw_slide_id:
+            if (
+                len(raw_slide_id) > 10
+                or not raw_slide_id.isascii()
+                or not raw_slide_id.isdigit()
+            ):
+                errors.append(f"Entry {index + 1}: the slide identifier is invalid.")
+                continue
+            slide_id = int(raw_slide_id)
+            old_slide = existing_slides.get(slide_id)
+            if old_slide is None or slide_id in seen_slide_ids:
+                errors.append(f"Entry {index + 1}: the slide no longer exists.")
+                continue
+            seen_slide_ids.add(slide_id)
+
+        slide = {
+            "type": slide_type,
+            "category_id": None,
+            "content": None,
+            "image_path": None,
+        }
+        if slide_type == "leaderboard":
+            raw_category = request.form.get(f"category_id_{index}", "").strip()
+            if (
+                len(raw_category) > 10
+                or
+                not raw_category.isascii()
+                or not raw_category.isdigit()
+                or int(raw_category) not in category_ids
+            ):
+                errors.append(
+                    f"Entry {index + 1}: choose a category in this competition."
+                )
+                continue
+            slide["category_id"] = int(raw_category)
+        elif slide_type == "text":
+            content = request.form.get(f"content_{index}", "")
+            if not content.strip() or len(content) > MAX_TEXT_LENGTH:
+                errors.append(
+                    f"Entry {index + 1}: text must contain 1 to "
+                    f"{MAX_TEXT_LENGTH} characters."
+                )
+                continue
+            slide["content"] = content
+        else:
+            image_file = request.files.get(f"image_{index}")
+            if image_file and image_file.filename:
+                filename = image_file.filename
+                image_data = image_file.stream.read(MAX_WIDGET_IMAGE_BYTES + 1)
+                total_upload_bytes += len(image_data)
+                if len(image_data) > MAX_WIDGET_IMAGE_BYTES:
+                    errors.append(f"Entry {index + 1}: images must be 5 MB or smaller.")
+                    continue
+                if total_upload_bytes > MAX_WIDGET_UPLOAD_BYTES:
+                    errors.append("The combined image uploads must be 20 MB or smaller.")
+                    continue
+                if not _widget_image_type_is_valid(filename, image_data):
+                    errors.append(
+                        f"Entry {index + 1}: upload a valid PNG, JPEG, GIF, or WebP image."
+                    )
+                    continue
+                extension = Path(filename).suffix.lower()
+                stored_path = f"uploads/widgets/{uuid4().hex}{extension}"
+                slide["image_path"] = stored_path
+                pending_uploads.append((index, stored_path, image_data))
+            elif old_slide and old_slide["type"] == "image" and old_slide["image_path"]:
+                slide["image_path"] = old_slide["image_path"]
+            else:
+                errors.append(f"Entry {index + 1}: choose an image file.")
+                continue
+        slides.append(slide)
+
+    enabled = request.form.get("widget_enabled") == "1"
+    if enabled and not slides:
+        errors.append("Add at least one slideshow entry before enabling the widget.")
+
+    if errors:
+        for error in errors:
+            flash(error, "error")
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
+        )
+
+    upload_root = Path(current_app.static_folder or "static") / "uploads" / "widgets"
+    written_paths: list[str] = []
+    try:
+        upload_root.mkdir(parents=True, exist_ok=True)
+        static_root = Path(current_app.static_folder or "static").resolve()
+        resolved_upload_root = upload_root.resolve()
+        if static_root not in resolved_upload_root.parents:
+            raise OSError("Resolved widget upload directory is outside static files.")
+        for _, stored_path, image_data in pending_uploads:
+            destination = (static_root / stored_path).resolve()
+            if resolved_upload_root not in destination.parents:
+                raise OSError("Resolved widget upload path is outside its directory.")
+            written_paths.append(stored_path)
+            destination.write_bytes(image_data)
+    except OSError:
+        logger.exception("Could not store widget images for competition %d", competition_id)
+        for image_path in written_paths:
+            _delete_widget_image(image_path)
+        flash("The uploaded images could not be saved.", "error")
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
+        )
+
+    if not persist_competition_widget(
+        competition_id, enabled, delay_seconds, slides
+    ):
+        for image_path in written_paths:
+            _delete_widget_image(image_path)
+        flash("The widget configuration could not be saved.", "error")
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
+        )
+
+    retained_paths = {
+        slide["image_path"] for slide in slides if slide["image_path"] is not None
+    }
+    for old_slide in current_widget["slides"]:
+        old_path = old_slide["image_path"]
+        if old_path and old_path not in retained_paths:
+            _delete_widget_image(old_path)
+
+    logger.info(
+        "Competition widget updated (id=%d, enabled=%s, slides=%d, user=%s)",
+        competition_id,
+        enabled,
+        len(slides),
+        g.user.username,
+    )
+    flash("Widget settings saved.", "success")
+    return redirect(
+        url_for(".competition_page", competition_id=competition_id), code=303
+    )
+
+
 def export_competition_csv(competition_id: int) -> Response:
     competition = get_competition(competition_id)
     if competition is None:
@@ -532,6 +710,11 @@ def register_competition_routes(routes: Blueprint) -> None:
     routes.add_url_rule(
         "/competition/<int:competition_id>/programs/<int:programm_id>/score",
         view_func=correct_competition_program_score,
+        methods=["POST"],
+    )
+    routes.add_url_rule(
+        "/competition/<int:competition_id>/widget",
+        view_func=save_competition_widget_route,
         methods=["POST"],
     )
     routes.add_url_rule(

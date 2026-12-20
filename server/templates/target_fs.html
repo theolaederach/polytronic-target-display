@@ -1,30 +1,43 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 
-<div class="target-container">
-    {% for i in range(1, target_number + 1) %}
-    <div class="container element target{{ i }}">
-        <h2>Target {{ i }}</h2>
-        <svg id="svg-target{{ i }}" viewBox="0 0 1024 1024">
-            <image
-                href="{{ url_for('static', filename='assets/target_A10.png') }}"
-                width="1024"
-                height="1024"
-            />
-        </svg>
+<main class="target-display-page">
+    <div class="target-container">
+        {% for i in range(1, target_number + 1) %}
+        <div class="container element target{{ i }}">
+            <h2>Target {{ i }}</h2>
+            <svg id="svg-target{{ i }}" viewBox="0 0 1024 1024">
+                <image
+                    href="{{ url_for('static', filename='assets/target_A10.png') }}"
+                    width="1024"
+                    height="1024"
+                />
+            </svg>
+        </div>
+        {% endfor %}
     </div>
-    {% endfor %}
-</div>
+
+    <div
+        id="target-widget"
+        class="container target-widget"
+        aria-live="polite"
+        role="region"
+        aria-label="Competition information widget"
+        hidden
+    >
+        <div id="target-widget-content"></div>
+    </div>
+</main>
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/update-target.js') }}"></script>
 <script src="{{ url_for('static', filename='js/fit-grid.js') }}"></script>
+<script src="{{ url_for('static', filename='js/widget.js') }}"></script>
 <script>
-    // Démarrage
+    // Start refreshing target data.
     document.addEventListener("DOMContentLoaded", () => {
-        // Premier chargement immédiat
+        // Load target data immediately.
         refreshAllTargets();
 
-        // Puis rafraîchissement toutes les secondes
-        // Use recursive setTimeout to avoid overlapping requests
+        // Refresh repeatedly without overlapping requests.
         async function loop() {
             await refreshAllTargets();
             setTimeout(loop, REFRESH_INTERVAL);
@@ -32,7 +45,7 @@
         loop();
 
         console.log(
-            `Système de mise à jour des cibles démarré (${REFRESH_INTERVAL}s interval)`,
+            `Target refresh started (${REFRESH_INTERVAL}ms interval)`,
         );
     });
 </script>
