@@ -4,6 +4,7 @@ from datetime import date
 from server.competition_rankings import (
     competition_program_status,
     competition_rankings,
+    duplicate_group_category_names,
 )
 
 
@@ -157,6 +158,36 @@ class GroupCompetitionRankingsTests(unittest.TestCase):
         )
 
         self.assertEqual(status, "exception")
+
+    def test_duplicate_group_category_entry_is_detected(self):
+        category = {**self.category, "weapon_id": 82}
+        program = self.make_program(2, 10, 1, 80, weapon_id=82)
+        existing = self.make_program(1, 10, 1, 90, weapon_id=82)
+
+        duplicates = duplicate_group_category_names(
+            program,
+            1,
+            [category],
+            [{**existing, "status": "included"}],
+            self.competition["date"],
+        )
+
+        self.assertEqual(duplicates, ["Teams"])
+
+    def test_same_shooter_in_another_category_is_not_a_duplicate(self):
+        category = {**self.category, "weapon_id": 82}
+        program = self.make_program(2, 10, 1, 80, weapon_id=84)
+        existing = self.make_program(1, 10, 1, 90, weapon_id=82)
+
+        duplicates = duplicate_group_category_names(
+            program,
+            1,
+            [category],
+            [{**existing, "status": "included"}],
+            self.competition["date"],
+        )
+
+        self.assertEqual(duplicates, [])
 
 
 if __name__ == "__main__":

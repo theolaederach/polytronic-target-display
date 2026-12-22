@@ -51,6 +51,7 @@ from database.widget import (
 from server.competition_rankings import (
     competition_program_status as _competition_program_status,
     competition_rankings as _competition_rankings,
+    duplicate_group_category_names as _duplicate_group_category_names,
     program_matches_category as _program_matches_category,
 )
 
@@ -355,16 +356,42 @@ def add_competition_program(competition_id: int) -> Response:
                 url_for(".competition_page", competition_id=competition_id), code=303
             )
 
+    duplicate_categories = _duplicate_group_category_names(
+        program,
+        group_id,
+        categories,
+        programs,
+        competition["date"],
+        exclude_program_id=programm_id,
+    )
+    force_duplicate = request.form.get("force_group_duplicate") == "1"
+    if duplicate_categories and not force_duplicate:
+        flash(
+            "This shooter already has a program in this group for: "
+            f"{', '.join(duplicate_categories)}. Confirm the duplicate option to force it.",
+            "error",
+        )
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
+        )
+
     status = _competition_program_status(
         program,
         categories,
         competition["date"],
         override_category_id,
     )
+    if duplicate_categories:
+        status = "exception"
     if not save_competition_program(
         competition_id, programm_id, status, override_category_id, group_id
     ):
         flash("Could not add the program. Check the logs.", "error")
+    elif duplicate_categories:
+        flash(
+            "Duplicate group-category entry forced as an exception.",
+            "warning",
+        )
     elif status == "exception":
         if override_category_id is not None:
             flash(
@@ -387,6 +414,11 @@ def add_competition_program(competition_id: int) -> Response:
 def assign_competition_program_group(
     competition_id: int, programm_id: int
 ) -> Response:
+    competition = get_competition(competition_id)
+    if competition is None:
+        flash("This competition does not exist.", "error")
+        return redirect(url_for(".competition_page"), code=303)
+
     raw_group = request.form.get("group_id", "").strip()
     group_id = None
     if raw_group:
@@ -396,21 +428,17 @@ def assign_competition_program_group(
                 url_for(".competition_page", competition_id=competition_id), code=303
             )
         group_id = int(raw_group)
-        program = next(
-            (
-                item
-                for item in list_competition_programs(competition_id)
-                if item["id"] == programm_id
-            ),
-            None,
+    programs = list_competition_programs(competition_id)
+    program = next((item for item in programs if item["id"] == programm_id), None)
+    if program is None:
+        flash("This competition program does not exist.", "error")
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
         )
-        group = next(
-            (item for item in list_groups() if item.id == group_id),
-            None,
-        )
+    if group_id is not None:
+        group = next((item for item in list_groups() if item.id == group_id), None)
         if (
-            program is None
-            or group is None
+            group is None
             or program["shooter_number"] not in group.shooter_numbers
         ):
             flash("Select a group that contains this program's shooter.", "error")
@@ -418,8 +446,36 @@ def assign_competition_program_group(
                 url_for(".competition_page", competition_id=competition_id), code=303
             )
 
-    if set_competition_program_group(competition_id, programm_id, group_id):
-        flash("Program group assignment updated.", "success")
+    duplicate_categories = _duplicate_group_category_names(
+        program,
+        group_id,
+        list_competition_categories(competition_id),
+        programs,
+        competition["date"],
+        exclude_program_id=programm_id,
+    )
+    force_duplicate = request.form.get("force_group_duplicate") == "1"
+    if duplicate_categories and not force_duplicate:
+        flash(
+            "This shooter already has a program in this group for: "
+            f"{', '.join(duplicate_categories)}. Confirm the duplicate option to force it.",
+            "error",
+        )
+        return redirect(
+            url_for(".competition_page", competition_id=competition_id), code=303
+        )
+    forced_duplicate = bool(duplicate_categories)
+
+    if set_competition_program_group(
+        competition_id, programm_id, group_id, forced_duplicate
+    ):
+        if forced_duplicate:
+            flash(
+                "Duplicate group-category entry forced as an exception.",
+                "warning",
+            )
+        else:
+            flash("Program group assignment updated.", "success")
     else:
         flash("The program group assignment could not be saved.", "error")
     return redirect(

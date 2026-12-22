@@ -371,7 +371,10 @@ def save_competition_program(
 
 
 def set_competition_program_group(
-    competition_id: int, programm_id: int, group_id: int | None
+    competition_id: int,
+    programm_id: int,
+    group_id: int | None,
+    forced_duplicate: bool = False,
 ) -> bool:
     conn: mariadb.Connection | None = None
     try:
@@ -391,9 +394,10 @@ def set_competition_program_group(
                     conn.rollback()
                     return False
             cursor.execute(
-                "UPDATE competition_programs SET group_id = ? "
+                "UPDATE competition_programs SET group_id = ?, "
+                "status = CASE WHEN ? = 1 THEN 'exception' ELSE status END "
                 "WHERE competition_id = ? AND programm_id = ?",
-                (group_id, competition_id, programm_id),
+                (group_id, int(forced_duplicate), competition_id, programm_id),
             )
             if cursor.rowcount != 1:
                 conn.rollback()

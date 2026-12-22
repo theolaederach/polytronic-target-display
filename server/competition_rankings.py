@@ -86,6 +86,55 @@ def competition_program_status(
     return "included" if matches else "exception"
 
 
+def duplicate_group_category_names(
+    program: dict,
+    group_id: int | None,
+    categories: list[dict],
+    programs: list[dict],
+    competition_date: date,
+    exclude_program_id: int | None = None,
+) -> list[str]:
+    """Find group categories where this shooter already has a program in the group."""
+    shooter_id = program["shooter_id"]
+    if group_id is None or shooter_id is None:
+        return []
+
+    new_category_ids = {
+        category["id"]
+        for category in categories
+        if category.get("category_type") == "group"
+        and (
+            program_matches_category(program, category, competition_date)
+            or program.get("override_category_id") == category["id"]
+        )
+    }
+    duplicates: set[int] = set()
+    for existing in programs:
+        if (
+            existing["id"] == exclude_program_id
+            or existing.get("status") not in {"included", "exception"}
+            or existing.get("group_id") != group_id
+            or existing.get("shooter_id") != shooter_id
+        ):
+            continue
+        for category in categories:
+            if category["id"] not in new_category_ids:
+                continue
+            if category.get("category_type") != "group":
+                continue
+            if (
+                program_matches_category(existing, category, competition_date)
+                or existing.get("override_category_id") == category["id"]
+            ):
+                duplicates.add(category["id"])
+
+    return [
+        category["name"]
+        for category in categories
+        if category["id"] in duplicates
+    ]
+
+
 def competition_rankings(
     competition: dict, categories: list[dict], programs: list[dict]
 ) -> list[dict]:
