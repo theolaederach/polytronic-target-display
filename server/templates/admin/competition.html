@@ -831,7 +831,7 @@ block content %}
                             <th>{{ "Group" if ranking.category.category_type == "group" else "Shooter" }}</th>
                             <th>{{ "Group total" if ranking.category.category_type == "group" else "Best program score" }}</th>
                             {% if ranking.category.category_type == "group" %}
-                            <th>Members with a result</th>
+                            <th>Shooters</th>
                             {% else %}
                             <th>Program</th>
                             {% endif %}
@@ -846,7 +846,11 @@ block content %}
                                 {{ entry.group_name or "Group #" ~ entry.group_id }}
                             </td>
                             <td>{{ entry.result_score }}</td>
-                            <td>{{ entry.member_count }}</td>
+                            <td>
+                                {% for member in entry.members %}
+                                {{ member.shooter_name or "Shooter #" ~ member.shooter_number }}{% if not loop.last %}, {% endif %}
+                                {% endfor %}
+                            </td>
                             {% else %}
                             <td>
                                 {{ entry.shooter_name or "Shooter #" ~

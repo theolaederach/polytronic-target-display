@@ -94,8 +94,23 @@ def category_leaderboard(category_id: int):
                     else "Unknown shooter"
                 )
             ),
+            "members": [
+                member.get("shooter_name")
+                or (
+                    f"Shooter #{member['shooter_number']}"
+                    if member.get("shooter_number") is not None
+                    else "Unknown shooter"
+                )
+                for member in entry.get("members", [])
+            ],
             "score": entry["result_score"],
         }
         for entry in rankings[0]["entries"][:5]
     ]
-    return jsonify({"category": categories[0]["name"], "entries": entries})
+    return jsonify(
+        {
+            "category": categories[0]["name"],
+            "category_type": categories[0]["category_type"],
+            "entries": entries,
+        }
+    )

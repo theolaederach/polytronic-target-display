@@ -88,7 +88,11 @@ document.addEventListener("DOMContentLoaded", () => {
     table.className = "target-widget-leaderboard";
     const head = document.createElement("thead");
     const headerRow = document.createElement("tr");
-    ["Place", "Shooter", "Score"].forEach((label) => {
+    const isGroupCategory = data.category_type === "group";
+    const headings = isGroupCategory
+      ? ["Place", "Group", "Shooters", "Score"]
+      : ["Place", "Shooter", "Score"];
+    headings.forEach((label) => {
       const cell = document.createElement("th");
       cell.scope = "col";
       cell.textContent = label;
@@ -98,7 +102,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const body = document.createElement("tbody");
     data.entries.forEach((entry, index) => {
       const row = document.createElement("tr");
-      [String(entry.place), entry.name, String(entry.score)].forEach((value) => {
+      const values = [String(entry.place), entry.name];
+      if (isGroupCategory) values.push(entry.members.join(", "));
+      values.push(String(entry.score));
+      values.forEach((value) => {
         const cell = document.createElement("td");
         cell.textContent = value;
         row.append(cell);
@@ -108,8 +115,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!data.entries.length) {
       const row = document.createElement("tr");
       const cell = document.createElement("td");
-      cell.colSpan = 3;
-      cell.textContent = "No ranked shooters yet.";
+      cell.colSpan = headings.length;
+      cell.textContent = isGroupCategory
+        ? "No ranked groups yet."
+        : "No ranked shooters yet.";
       row.append(cell);
       body.append(row);
     }

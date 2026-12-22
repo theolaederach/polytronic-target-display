@@ -32,6 +32,8 @@ class GroupCompetitionRankingsTests(unittest.TestCase):
     ):
         return {
             "id": program_id,
+            "shooter_name": f"Shooter {shooter_id}",
+            "shooter_number": shooter_id,
             "status": status,
             "override_category_id": None,
             "shooter_id": shooter_id,
@@ -58,9 +60,15 @@ class GroupCompetitionRankingsTests(unittest.TestCase):
         )[0]
 
         self.assertEqual(
-            [(entry["group_id"], entry["result_score"], entry["member_count"])
-             for entry in ranking["entries"]],
+            [
+                (entry["group_id"], entry["result_score"], entry["member_count"])
+                for entry in ranking["entries"]
+            ],
             [(1, 160, 2), (2, 100, 1)],
+        )
+        self.assertEqual(
+            [member["shooter_name"] for member in ranking["entries"][0]["members"]],
+            ["Shooter 10", "Shooter 11"],
         )
 
     def test_group_category_ignores_age_and_honors_weapon_and_score_override(self):
