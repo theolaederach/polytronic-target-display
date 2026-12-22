@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, url_for
 
-from database.reader import (
+from database.competition import (
     get_active_competition_id,
     get_competition,
     list_competition_categories,

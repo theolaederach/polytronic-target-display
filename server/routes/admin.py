@@ -22,20 +22,14 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.wrappers import Response
 
 from database.admin import (
+    Society,
+    count_group_programms,
     create_group,
     create_shooter,
     create_society,
     delete_group,
     delete_society,
-    update_group,
-    update_shooter,
-    update_society,
-)
-from database.reader import (
-    Society,
-    count_group_programms,
     get_group,
-    get_shooter,
     get_society,
     get_user_by_id,
     get_user_by_username,
@@ -46,7 +40,11 @@ from database.reader import (
     search_shooters,
     shooter_number_exists,
     society_exists,
+    update_group,
+    update_shooter,
+    update_society,
 )
+from database.reader import get_shooter
 from server.extensions import limiter
 from server.routes.competition import register_competition_routes
 

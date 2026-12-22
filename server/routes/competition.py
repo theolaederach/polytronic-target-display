@@ -21,11 +21,19 @@ from flask import (
 )
 from werkzeug.wrappers import Response
 
-from database.admin import (
+from database.competition import (
     create_competition,
     create_competition_category,
+    get_active_competition_id,
+    get_competition,
+    list_active_target_programs,
+    list_competition_categories,
+    list_competition_programs,
+    list_competitions,
+    list_weapons,
     remove_competition_program,
     save_competition_program,
+    search_completed_programs,
     set_competition_active,
     set_competition_program_score,
 )
@@ -37,16 +45,6 @@ from database.widget import (
     MIN_DELAY_SECONDS,
     get_competition_widget,
     save_competition_widget as persist_competition_widget,
-)
-from database.reader import (
-    get_active_competition_id,
-    get_competition,
-    list_active_target_programs,
-    list_competition_categories,
-    list_competition_programs,
-    list_competitions,
-    list_weapons,
-    search_completed_programs,
 )
 from server.competition_rankings import (
     competition_rankings as _competition_rankings,
@@ -136,9 +134,9 @@ def competition_page() -> Response | str:
 
         errors = []
         if not name or len(name) > 100:
-            errors.append("Saisissez un nom de compétition (100 caractères maximum).")
+            errors.append("Enter a competition name (100 characters maximum).")
         if competition_date is None:
-            errors.append("Choisissez une date de compétition valide.")
+            errors.append("Choose a valid competition date.")
 
         if errors:
             for error in errors:
@@ -148,7 +146,7 @@ def competition_page() -> Response | str:
         competition_id = create_competition(name, competition_date)
         if competition_id is None:
             flash(
-                "Impossible d’enregistrer la compétition. Consultez les journaux.",
+                "Could not save the competition. Check the logs.",
                 "error",
             )
             return _render_competition_page()
@@ -171,7 +169,7 @@ def competition_page() -> Response | str:
 def add_competition_category(competition_id: int) -> Response:
     competition = get_competition(competition_id)
     if competition is None:
-        flash("Cette compétition n’existe pas.", "error")
+        flash("This competition does not exist.", "error")
         return redirect(url_for(".competition_page"), code=303)
 
     name = request.form.get("name", "").strip()
@@ -184,7 +182,7 @@ def add_competition_category(competition_id: int) -> Response:
         if not value:
             return None
         if not value.isascii() or not value.isdigit() or int(value) > 120:
-            errors.append(f"{label} doit être un nombre entier entre 0 et 120.")
+            errors.append(f"{label} must be a whole number between 0 and 120.")
             return None
         return int(value)
 
@@ -197,14 +195,14 @@ def add_competition_category(competition_id: int) -> Response:
             if int(raw_weapon) in allowed_weapon_ids:
                 weapon_id = int(raw_weapon)
             else:
-                errors.append("Sélectionnez une arme de la liste.")
+                errors.append("Select a weapon from the list.")
         else:
-            errors.append("Sélectionnez une arme valide.")
+            errors.append("Select a valid weapon.")
 
     if not name or len(name) > 100:
-        errors.append("Saisissez un nom de sous-catégorie (100 caractères maximum).")
+        errors.append("Enter a subcategory name (100 characters maximum).")
     if min_age is not None and max_age is not None and min_age > max_age:
-        errors.append("L’âge minimum ne peut pas dépasser l’âge maximum.")
+        errors.append("Minimum age cannot be greater than maximum age.")
 
     if errors:
         for error in errors:
@@ -214,11 +212,11 @@ def add_competition_category(competition_id: int) -> Response:
         is None
     ):
         flash(
-            "Impossible d’enregistrer la sous-catégorie. Consultez les journaux.",
+            "Could not save the subcategory. Check the logs.",
             "error",
         )
     else:
-        flash(f"Sous-catégorie « {name} » créée.", "success")
+        flash(f'Subcategory "{name}" created.', "success")
     return redirect(
         url_for(".competition_page", competition_id=competition_id), code=303
     )
@@ -227,15 +225,15 @@ def add_competition_category(competition_id: int) -> Response:
 def toggle_competition(competition_id: int) -> Response:
     competition = get_competition(competition_id)
     if competition is None:
-        flash("Cette compétition n’existe pas.", "error")
+        flash("This competition does not exist.", "error")
         return redirect(url_for(".competition_page"), code=303)
 
     raw_active = request.form.get("active")
     if raw_active not in {"0", "1"}:
-        flash("Mode compétition invalide.", "error")
+        flash("Invalid competition mode.", "error")
     elif set_competition_active(competition_id, raw_active == "1"):
-        state = "activé" if raw_active == "1" else "désactivé"
-        flash(f"Mode compétition {state} pour « {competition['name']} ».", "success")
+        state = "activated" if raw_active == "1" else "deactivated"
+        flash(f'Competition mode {state} for "{competition["name"]}".', "success")
         logger.info(
             "Competition mode changed (id=%d, active=%s, user=%s)",
             competition_id,
@@ -243,7 +241,7 @@ def toggle_competition(competition_id: int) -> Response:
             g.user.username,
         )
     else:
-        flash("Impossible de modifier le mode compétition.", "error")
+        flash("Could not change competition mode.", "error")
     return redirect(
         url_for(".competition_page", competition_id=competition_id), code=303
     )
@@ -254,7 +252,7 @@ def competition_live(
 ) -> Response | tuple[Response, int]:
     competition = get_competition(competition_id)
     if competition is None:
-        return jsonify({"message": "Compétition introuvable"}), 404
+        return jsonify({"message": "Competition not found"}), 404
     programs = list_active_target_programs() if competition["is_active"] else []
     pending_count = sum(
         program["status"] == "pending"
@@ -272,12 +270,12 @@ def competition_live(
 def add_competition_program(competition_id: int) -> Response:
     competition = get_competition(competition_id)
     if competition is None:
-        flash("Cette compétition n’existe pas.", "error")
+        flash("This competition does not exist.", "error")
         return redirect(url_for(".competition_page"), code=303)
 
     raw_program_id = request.form.get("programm_id", "").strip()
     if not raw_program_id.isascii() or not raw_program_id.isdigit():
-        flash("Sélectionnez un programme valide.", "error")
+        flash("Select a valid program.", "error")
         return redirect(
             url_for(".competition_page", competition_id=competition_id), code=303
         )
@@ -287,7 +285,7 @@ def add_competition_program(competition_id: int) -> Response:
     programs = list_competition_programs(competition_id)
     existing = next((p for p in programs if p["id"] == programm_id), None)
     if existing is not None and existing["status"] != "pending":
-        flash("Ce programme est déjà enregistré dans la compétition.", "error")
+        flash("This program is already included in the competition.", "error")
         return redirect(
             url_for(".competition_page", competition_id=competition_id), code=303
         )
@@ -297,7 +295,7 @@ def add_competition_program(competition_id: int) -> Response:
         program = next((p for p in candidates if p["id"] == programm_id), None)
         if program is None:
             flash(
-                "Ce programme terminé n’est plus disponible ou a déjà été ajouté.",
+                "This completed program is no longer available or has already been added.",
                 "error",
             )
             return redirect(
@@ -310,13 +308,13 @@ def add_competition_program(competition_id: int) -> Response:
     override_category_id = None
     if raw_category:
         if not raw_category.isascii() or not raw_category.isdigit():
-            flash("Sélectionnez une sous-catégorie valide.", "error")
+            flash("Select a valid subcategory.", "error")
             return redirect(
                 url_for(".competition_page", competition_id=competition_id), code=303
             )
         override_category_id = int(raw_category)
         if override_category_id not in {category["id"] for category in categories}:
-            flash("Sélectionnez une sous-catégorie de cette compétition.", "error")
+            flash("Select a subcategory from this competition.", "error")
             return redirect(
                 url_for(".competition_page", competition_id=competition_id), code=303
             )
@@ -330,14 +328,14 @@ def add_competition_program(competition_id: int) -> Response:
     if not save_competition_program(
         competition_id, programm_id, status, override_category_id
     ):
-        flash("Impossible d’ajouter le programme. Consultez les journaux.", "error")
+        flash("Could not add the program. Check the logs.", "error")
     elif status == "exception":
         flash(
-            "Programme ajouté comme exception. Affectez une sous-catégorie pour le classer.",
+            "Program added as an exception. Assign a subcategory to rank it.",
             "warning",
         )
     else:
-        flash("Programme ajouté à la compétition.", "success")
+        flash("Program added to the competition.", "success")
 
     return redirect(
         url_for(".competition_page", competition_id=competition_id), code=303
@@ -346,9 +344,9 @@ def add_competition_program(competition_id: int) -> Response:
 
 def remove_competition_program_route(competition_id: int, programm_id: int) -> Response:
     if not remove_competition_program(competition_id, programm_id):
-        flash("Impossible de retirer le programme. Consultez les journaux.", "error")
+        flash("Could not remove the program. Check the logs.", "error")
     else:
-        flash("Programme retiré de la compétition.", "success")
+        flash("Program removed from the competition.", "success")
     return redirect(
         url_for(".competition_page", competition_id=competition_id), code=303
     )
@@ -361,7 +359,7 @@ def correct_competition_program_score(
     score = None
     if raw_score:
         if not raw_score.isascii() or not raw_score.isdigit() or int(raw_score) > 65535:
-            flash("Le score doit être un nombre entier entre 0 et 65535.", "error")
+            flash("The score must be a whole number between 0 and 65535.", "error")
             return redirect(
                 url_for(".competition_page", competition_id=competition_id),
                 code=303,
@@ -369,10 +367,10 @@ def correct_competition_program_score(
         score = int(raw_score)
 
     if set_competition_program_score(competition_id, programm_id, score):
-        flash("Score de compétition mis à jour.", "success")
+        flash("Competition score updated.", "success")
     else:
         flash(
-            "Le score ne peut pas être modifié ou le programme n’existe pas.", "error"
+            "The score could not be changed or the program does not exist.", "error"
         )
     return redirect(
         url_for(".competition_page", competition_id=competition_id), code=303
@@ -617,7 +615,7 @@ def save_competition_widget_route(competition_id: int) -> Response:
 def export_competition_csv(competition_id: int) -> Response:
     competition = get_competition(competition_id)
     if competition is None:
-        flash("Cette compétition n’existe pas.", "error")
+        flash("This competition does not exist.", "error")
         return redirect(url_for(".competition_page"), code=303)
 
     categories = list_competition_categories(competition_id)
@@ -669,7 +667,7 @@ def export_competition_csv(competition_id: int) -> Response:
 def print_competition(competition_id: int) -> Response | str:
     competition = get_competition(competition_id)
     if competition is None:
-        flash("Cette compétition n’existe pas.", "error")
+        flash("This competition does not exist.", "error")
         return redirect(url_for(".competition_page"), code=303)
     categories = list_competition_categories(competition_id)
     programs = list_competition_programs(competition_id)
