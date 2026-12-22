@@ -40,6 +40,9 @@ def program_matches_category(
     if weapon_id is not None and program["weapon_id"] != weapon_id:
         return False
 
+    if category.get("category_type", "individual") == "group":
+        return True
+
     min_age = category["min_age"]
     max_age = category["max_age"]
     if min_age is None and max_age is None:
@@ -53,42 +56,132 @@ def program_matches_category(
     )
 
 
+def competition_program_status(
+    program: dict,
+    categories: list[dict],
+    competition_date: date,
+    override_category_id: int | None = None,
+) -> str:
+    """Return whether a program fits its selected or automatically matched category."""
+    if override_category_id is not None:
+        selected_category = next(
+            (
+                category
+                for category in categories
+                if category["id"] == override_category_id
+            ),
+            None,
+        )
+        matches = (
+            selected_category is not None
+            and program_matches_category(
+                program, selected_category, competition_date
+            )
+        )
+    else:
+        matches = any(
+            program_matches_category(program, category, competition_date)
+            for category in categories
+        )
+    return "included" if matches else "exception"
+
+
 def competition_rankings(
     competition: dict, categories: list[dict], programs: list[dict]
 ) -> list[dict]:
     """Return the official standings, preserving the existing best-score rules."""
     standings: list[dict] = []
     for category in categories:
-        best_by_shooter: dict[int, dict] = {}
-        for program in programs:
-            if program["status"] not in {"included", "exception"}:
-                continue
-            matches = program_matches_category(
-                program, category, competition["date"]
-            )
-            manually_assigned = program["override_category_id"] == category["id"]
-            if not matches and not manually_assigned:
-                continue
-            shooter_id = program["shooter_id"]
-            result_score = (
-                program["score_override"]
-                if program["score_override"] is not None
-                else program["score_base10"]
-            )
-            if shooter_id is None or result_score is None:
-                continue
-            current = best_by_shooter.get(shooter_id)
-            if current is None or result_score > current["result_score"]:
-                best_by_shooter[shooter_id] = {
-                    **program,
-                    "result_score": result_score,
-                }
+        if category.get("category_type", "individual") == "group":
+            best_by_group: dict[int, dict] = {}
+            for program in programs:
+                if program["status"] not in {"included", "exception"}:
+                    continue
+                matches = program_matches_category(
+                    program, category, competition["date"]
+                )
+                manually_assigned = (
+                    program["override_category_id"] == category["id"]
+                )
+                group_id = program.get("group_id")
+                shooter_id = program["shooter_id"]
+                result_score = (
+                    program["score_override"]
+                    if program["score_override"] is not None
+                    else program["score_base10"]
+                )
+                if (
+                    (not matches and not manually_assigned)
+                    or group_id is None
+                    or shooter_id is None
+                    or result_score is None
+                ):
+                    continue
 
-        ranked = sorted(
-            best_by_shooter.values(),
-            key=lambda row: row["result_score"],
-            reverse=True,
-        )
+                group = best_by_group.setdefault(
+                    group_id,
+                    {
+                        "group_id": group_id,
+                        "group_name": program.get("group_name") or "",
+                        "best_by_shooter": {},
+                    },
+                )
+                current = group["best_by_shooter"].get(shooter_id)
+                if current is None or result_score > current["result_score"]:
+                    group["best_by_shooter"][shooter_id] = {
+                        **program,
+                        "result_score": result_score,
+                    }
+
+            ranked = [
+                {
+                    "group_id": group["group_id"],
+                    "group_name": group["group_name"],
+                    "member_count": len(group["best_by_shooter"]),
+                    "members": list(group["best_by_shooter"].values()),
+                    "result_score": sum(
+                        member["result_score"]
+                        for member in group["best_by_shooter"].values()
+                    ),
+                }
+                for group in best_by_group.values()
+            ]
+        else:
+            best_by_shooter: dict[int, dict] = {}
+            for program in programs:
+                if program["status"] not in {"included", "exception"}:
+                    continue
+                matches = program_matches_category(
+                    program, category, competition["date"]
+                )
+                manually_assigned = (
+                    program["override_category_id"] == category["id"]
+                )
+                if not matches and not manually_assigned:
+                    continue
+                shooter_id = program["shooter_id"]
+                result_score = (
+                    program["score_override"]
+                    if program["score_override"] is not None
+                    else program["score_base10"]
+                )
+                if shooter_id is None or result_score is None:
+                    continue
+                current = best_by_shooter.get(shooter_id)
+                if current is None or result_score > current["result_score"]:
+                    best_by_shooter[shooter_id] = {
+                        **program,
+                        "result_score": result_score,
+                    }
+
+            ranked = sorted(
+                best_by_shooter.values(),
+                key=lambda row: row["result_score"],
+                reverse=True,
+            )
+
+        if category.get("category_type", "individual") == "group":
+            ranked.sort(key=lambda row: row["result_score"], reverse=True)
         entries = []
         previous_score = None
         place = 0

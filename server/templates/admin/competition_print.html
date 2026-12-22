@@ -41,12 +41,22 @@
             <h2>{{ ranking.category.name }}</h2>
             {% if ranking.entries %}
             <table>
-                <thead><tr><th>Rank</th><th>Shooter</th><th>Score</th></tr></thead>
+                <thead>
+                    <tr>
+                        <th>Rank</th>
+                        <th>{{ "Group" if ranking.category.category_type == "group" else "Shooter" }}</th>
+                        <th>{{ "Group total" if ranking.category.category_type == "group" else "Score" }}</th>
+                    </tr>
+                </thead>
                 <tbody>
                     {% for entry in ranking.entries %}
                     <tr>
                         <td>{{ entry.place }}</td>
+                        {% if ranking.category.category_type == "group" %}
+                        <td>{{ entry.group_name or "Group #" ~ entry.group_id }}</td>
+                        {% else %}
                         <td>{{ entry.shooter_name or "Shooter #" ~ entry.shooter_number }}</td>
+                        {% endif %}
                         <td>{{ entry.result_score }}</td>
                     </tr>
                     {% endfor %}

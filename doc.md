@@ -89,6 +89,7 @@ The backend lives in `database/` and `listener.py`, the web application in `serv
 | `database/reader.py` | Read helpers: last shots, scores, shooters, programms, series and competitions. |
 | `database/src/create_structure.sql` | Full MariaDB schema. Drops and recreates its tables. |
 | `database/src/add_competitions.sql` | Additive competition-table migration for databases containing data. |
+| `database/src/add_group_competitions.sql` | Additive migration for group categories and competition-scoped group assignments. |
 | `server/app.py` | Creates the Flask app, registers the `/api` and `/` blueprints, `startWebServer()`. |
 | `server/api/__init__.py` | The `api` blueprint: mounts `shots` at `/shots` and `shooter` at `/shooters`. |
 | `server/api/shots.py` | Live shot endpoints. |
@@ -203,7 +204,7 @@ A series of type `2` is created with `show = 0` and becomes visible (`show = 1`)
 
 ## 6. Data model
 
-The shooting data uses a chain (`shooters` > `programm` > `series` > `shots`), and `current` records which programm and series are running on each target. Competitions, their age/weapon categories and the programs attached to them use separate tables; a competition references full `programm` records, not individual `series`. The schema is `database/src/create_structure.sql`.
+The shooting data uses a chain (`shooters` > `programm` > `series` > `shots`), and `current` records which programm and series are running on each target. Competitions, their individual or group categories and the programs attached to them use separate tables; a competition references full `programm` records, not individual `series`. Group-category results use the best eligible program from each assigned group member and sum those scores. The schema is `database/src/create_structure.sql`.
 
 The admin competition page is `/admin/competition`. A single competition can be active at a time; programs completed while it is active are queued for organizer confirmation. Rankings use each shooter’s best included program in every matching category. Birth dates used for age categories are managed on the admin Societies page.
 
@@ -436,9 +437,10 @@ The application needs Python 3.11+, a reachable MariaDB 10.5+ server with the Ma
 2. Install the dependencies: `pip install -r requirements.txt`.
 3. Create the schema: `mysql -u <user> -p < database/src/create_structure.sql`. The README shows `database/create_structure.sql`, which is the wrong path. The script creates and selects the schema `polytronic-target-display`; keep that name, because `write_shooter` addresses it explicitly.
 4. On an existing database, add the competition tables with `mysql -u <user> -p polytronic-target-display < database/src/add_competitions.sql`. A fresh database gets them from `create_structure.sql`.
-5. Copy `.env.example` to `.env` and fill in the database credentials, the listener allowlist and `NumberOfTarget` (Section 4).
-6. Start with `python main.py`. The web interface is on port 5000 and the listener on port 4000 by default.
-7. Point the Polytronic software at the machine and port of the listener, and add the IP of the Polytronic PC to `ALLOWED_IPS_LISTENER` (`127.0.0.1` when both run on the same PC).
+5. On an existing database with competition tables, enable group categories with `mysql -u <user> -p polytronic-target-display < database/src/add_group_competitions.sql`. A fresh database gets these columns from `create_structure.sql`.
+6. Copy `.env.example` to `.env` and fill in the database credentials, the listener allowlist and `NumberOfTarget` (Section 4).
+7. Start with `python main.py`. The web interface is on port 5000 and the listener on port 4000 by default.
+8. Point the Polytronic software at the machine and port of the listener, and add the IP of the Polytronic PC to `ALLOWED_IPS_LISTENER` (`127.0.0.1` when both run on the same PC).
 
 The README also gives a Docker recipe for MariaDB; apply the same corrected path to its schema command.
 
@@ -502,7 +504,7 @@ Set `NumberOfTarget` in `.env` and restart. New `current` rows are created on st
 
 ### Change the schema
 
-Edit `database/src/create_structure.sql` and the reader and writer code together. The script is destructive, so on a database that holds data use an additive migration such as `database/src/add_competitions.sql` instead of re-running it.
+Edit `database/src/create_structure.sql` and the reader and writer code together. The script is destructive, so on a database that holds data use an additive migration such as `database/src/add_competitions.sql` or `database/src/add_group_competitions.sql` instead of re-running it.
 
 ### Checks
 

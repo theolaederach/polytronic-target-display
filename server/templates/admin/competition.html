@@ -388,6 +388,7 @@ block content %}
                     <thead>
                         <tr>
                             <th>Name</th>
+                            <th>Type</th>
                             <th>Age on competition date</th>
                             <th>Weapon</th>
                         </tr>
@@ -397,7 +398,12 @@ block content %}
                         <tr>
                             <td>{{ category.name }}</td>
                             <td>
-                                {% if category.min_age is none and
+                                {{ "Group" if category.category_type == "group" else "Individual" }}
+                            </td>
+                            <td>
+                                {% if category.category_type == "group" %}
+                                Not applicable
+                                {% elif category.min_age is none and
                                 category.max_age is none %} All ages {%
                                 elif category.min_age is none %} Up to {{
                                 category.max_age }} years {% elif category.max_age
@@ -438,7 +444,14 @@ block content %}
                     />
                 </div>
                 <div class="form-field">
-                    <label for="category-min-age">Minimum age</label>
+                    <label for="category-type">Category type</label>
+                    <select id="category-type" name="category_type" required>
+                        <option value="individual">Individual</option>
+                        <option value="group">Group</option>
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="category-min-age">Minimum age (individual only)</label>
                     <input
                         id="category-min-age"
                         name="min_age"
@@ -448,7 +461,7 @@ block content %}
                     />
                 </div>
                 <div class="form-field">
-                    <label for="category-max-age">Maximum age</label>
+                    <label for="category-max-age">Maximum age (individual only)</label>
                     <input
                         id="category-max-age"
                         name="max_age"
@@ -480,7 +493,9 @@ block content %}
                 <span class="badge">{{ programs|length }}</span>
             </h2>
             <p class="muted">
-                Pending programs have not been ranked yet.
+                Pending programs are not ranked until confirmed.
+                Assign a group to a program to include its score in group categories.
+                The top score per group member is counted.
             </p>
             {% if programs %}
             <div class="table-wrapper">
@@ -539,6 +554,9 @@ block content %}
                                     >No matching category</span
                                 >
                                 {% endif %}
+                                {% if program.group_name %}
+                                <br />Group: {{ program.group_name }}
+                                {% endif %}
                             </td>
                             <td>
                                 {% if program.status == "pending" %}
@@ -566,8 +584,21 @@ block content %}
                                         </option>
                                         {% for category in categories %}
                                         <option value="{{ category.id }}">
-                                            {{ category.name }}
+                                            {{ category.name }}{% if category.name not in program.matching_categories %} (outside criteria — force){% endif %}
                                         </option>
+                                        {% endfor %}
+                                    </select>
+                                    <select name="group_id" aria-label="Assign program to a group">
+                                        <option value="">No group</option>
+                                        {% for group in groups %}
+                                        {% if program.shooter_number in group.shooter_numbers %}
+                                        <option
+                                            value="{{ group.id }}"
+                                            {% if program.group_id == group.id or (program.group_id is none and program.program_group_id == group.id) %}selected{% endif %}
+                                        >
+                                            {{ group.name }}
+                                        </option>
+                                        {% endif %}
                                         {% endfor %}
                                     </select>
                                     <button
@@ -578,6 +609,33 @@ block content %}
                                     </button>
                                 </form>
                                 {% else %}
+                                <form
+                                    method="post"
+                                    action="{{ url_for('.assign_competition_program_group', competition_id=competition.id, programm_id=program.id) }}"
+                                    class="inline-form"
+                                >
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="{{ csrf_token() }}"
+                                    />
+                                    <select name="group_id" aria-label="Assign program to a group">
+                                        <option value="">No group</option>
+                                        {% for group in groups %}
+                                        {% if program.shooter_number in group.shooter_numbers %}
+                                        <option
+                                            value="{{ group.id }}"
+                                            {% if program.group_id == group.id or (program.group_id is none and program.program_group_id == group.id) %}selected{% endif %}
+                                        >
+                                            {{ group.name }}
+                                        </option>
+                                        {% endif %}
+                                        {% endfor %}
+                                    </select>
+                                    <button type="submit" class="btn btn-secondary">
+                                        Save group
+                                    </button>
+                                </form>
                                 <form
                                     method="post"
                                     action="{{ url_for('.correct_competition_program_score', competition_id=competition.id, programm_id=program.id) }}"
@@ -723,8 +781,21 @@ block content %}
                                         </option>
                                         {% for category in categories %}
                                         <option value="{{ category.id }}">
-                                            {{ category.name }}
+                                            {{ category.name }}{% if category.name not in program.matching_categories %} (outside criteria — force){% endif %}
                                         </option>
+                                        {% endfor %}
+                                    </select>
+                                    <select name="group_id" aria-label="Assign program to a group">
+                                        <option value="">No group</option>
+                                        {% for group in groups %}
+                                        {% if program.shooter_number in group.shooter_numbers %}
+                                        <option
+                                            value="{{ group.id }}"
+                                            {% if program.program_group_id == group.id %}selected{% endif %}
+                                        >
+                                            {{ group.name }}
+                                        </option>
+                                        {% endif %}
                                         {% endfor %}
                                     </select>
                                     <button
@@ -748,7 +819,7 @@ block content %}
         </section>
 
         <section class="container">
-            <h2>Individual rankings</h2>
+            <h2>Competition rankings</h2>
             {% if categories %} {% for ranking in rankings %}
             <h3>{{ ranking.category.name }}</h3>
             {% if ranking.entries %}
@@ -757,21 +828,33 @@ block content %}
                     <thead>
                         <tr>
                             <th>Rank</th>
-                            <th>Shooter</th>
-                            <th>Best program score</th>
+                            <th>{{ "Group" if ranking.category.category_type == "group" else "Shooter" }}</th>
+                            <th>{{ "Group total" if ranking.category.category_type == "group" else "Best program score" }}</th>
+                            {% if ranking.category.category_type == "group" %}
+                            <th>Members with a result</th>
+                            {% else %}
                             <th>Program</th>
+                            {% endif %}
                         </tr>
                     </thead>
                     <tbody>
                         {% for entry in ranking.entries %}
                         <tr>
                             <td>{{ entry.place }}</td>
+                            {% if ranking.category.category_type == "group" %}
+                            <td>
+                                {{ entry.group_name or "Group #" ~ entry.group_id }}
+                            </td>
+                            <td>{{ entry.result_score }}</td>
+                            <td>{{ entry.member_count }}</td>
+                            {% else %}
                             <td>
                                 {{ entry.shooter_name or "Shooter #" ~
                                 entry.shooter_number }}
                             </td>
                             <td>{{ entry.result_score }}</td>
                             <td>#{{ entry.id }}</td>
+                            {% endif %}
                         </tr>
                         {% endfor %}
                     </tbody>

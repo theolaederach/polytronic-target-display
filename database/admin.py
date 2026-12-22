@@ -659,9 +659,12 @@ def count_group_programms(group_id: int) -> int:
     Return :
         The number of programms of the group (int).
     """
-    request = "SELECT COUNT(*) FROM programm WHERE group_id = ?"
+    request = (
+        "SELECT (SELECT COUNT(*) FROM programm WHERE group_id = ?) + "
+        "(SELECT COUNT(*) FROM competition_programs WHERE group_id = ?)"
+    )
     try:
-        rows = execute_request(request, (group_id,))
+        rows = execute_request(request, (group_id, group_id))
     except mariadb.Error:
         logger.exception("DB reading error on the programm table")
         raise

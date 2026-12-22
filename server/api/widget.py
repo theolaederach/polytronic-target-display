@@ -86,10 +86,11 @@ def category_leaderboard(category_id: int):
         {
             "place": entry["place"],
             "name": (
-                entry["shooter_name"]
+                entry.get("group_name")
+                or entry.get("shooter_name")
                 or (
                     f"Shooter #{entry['shooter_number']}"
-                    if entry["shooter_number"] is not None
+                    if entry.get("shooter_number") is not None
                     else "Unknown shooter"
                 )
             ),

@@ -269,6 +269,7 @@ CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`competition_categories` 
   `id` INT NOT NULL AUTO_INCREMENT,
   `competition_id` INT NOT NULL,
   `name` VARCHAR(100) NOT NULL,
+  `category_type` ENUM('individual', 'group') NOT NULL DEFAULT 'individual',
   `min_age` SMALLINT UNSIGNED NULL,
   `max_age` SMALLINT UNSIGNED NULL,
   `weapon_id` INT NULL,
@@ -292,6 +293,7 @@ CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`competition_programs` (
   `status` ENUM('pending', 'included', 'exception') NOT NULL,
   `override_category_id` INT NULL,
   `score_override` SMALLINT UNSIGNED NULL,
+  `group_id` INT NULL,
   `added_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`competition_id`, `programm_id`),
   CONSTRAINT `competition_programs_competition_FK`
@@ -307,6 +309,11 @@ CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`competition_programs` (
   CONSTRAINT `competition_programs_category_FK`
     FOREIGN KEY (`override_category_id`)
     REFERENCES `polytronic-target-display`.`competition_categories` (`id`)
+    ON DELETE SET NULL
+    ON UPDATE NO ACTION,
+  CONSTRAINT `competition_programs_group_FK`
+    FOREIGN KEY (`group_id`)
+    REFERENCES `polytronic-target-display`.`groups` (`id`)
     ON DELETE SET NULL
     ON UPDATE NO ACTION
 )

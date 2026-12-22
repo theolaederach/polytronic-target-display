@@ -21,6 +21,7 @@ from flask import (
 )
 from werkzeug.wrappers import Response
 
+from database.admin import list_groups
 from database.competition import (
     create_competition,
     create_competition_category,
@@ -35,6 +36,7 @@ from database.competition import (
     save_competition_program,
     search_completed_programs,
     set_competition_active,
+    set_competition_program_group,
     set_competition_program_score,
 )
 from database.widget import (
@@ -47,6 +49,7 @@ from database.widget import (
     save_competition_widget as persist_competition_widget,
 )
 from server.competition_rankings import (
+    competition_program_status as _competition_program_status,
     competition_rankings as _competition_rankings,
     program_matches_category as _program_matches_category,
 )
@@ -119,6 +122,7 @@ def _render_competition_page(selected_id: int | None = None, search: str = "") -
             }
         ),
         weapons=list_weapons(),
+        groups=list_groups() if competition else [],
         search=search,
     )
 
@@ -173,6 +177,7 @@ def add_competition_category(competition_id: int) -> Response:
         return redirect(url_for(".competition_page"), code=303)
 
     name = request.form.get("name", "").strip()
+    category_type = request.form.get("category_type", "").strip()
     raw_min_age = request.form.get("min_age", "").strip()
     raw_max_age = request.form.get("max_age", "").strip()
     raw_weapon = request.form.get("weapon_id", "").strip()
@@ -186,8 +191,11 @@ def add_competition_category(competition_id: int) -> Response:
             return None
         return int(value)
 
-    min_age = parse_age(raw_min_age, "Minimum age")
-    max_age = parse_age(raw_max_age, "Maximum age")
+    min_age = None
+    max_age = None
+    if category_type == "individual":
+        min_age = parse_age(raw_min_age, "Minimum age")
+        max_age = parse_age(raw_max_age, "Maximum age")
     weapon_id = None
     if raw_weapon:
         if raw_weapon.isascii() and raw_weapon.isdigit():
@@ -201,6 +209,8 @@ def add_competition_category(competition_id: int) -> Response:
 
     if not name or len(name) > 100:
         errors.append("Enter a subcategory name (100 characters maximum).")
+    if category_type not in {"individual", "group"}:
+        errors.append("Choose an individual or group category type.")
     if min_age is not None and max_age is not None and min_age > max_age:
         errors.append("Minimum age cannot be greater than maximum age.")
 
@@ -208,7 +218,14 @@ def add_competition_category(competition_id: int) -> Response:
         for error in errors:
             flash(error, "error")
     elif (
-        create_competition_category(competition_id, name, min_age, max_age, weapon_id)
+        create_competition_category(
+            competition_id,
+            name,
+            category_type,
+            min_age,
+            max_age,
+            weapon_id,
+        )
         is None
     ):
         flash(
@@ -304,6 +321,25 @@ def add_competition_program(competition_id: int) -> Response:
     else:
         program = existing
 
+    raw_group = request.form.get("group_id", "").strip()
+    group_id = None
+    if raw_group:
+        if not raw_group.isascii() or not raw_group.isdigit():
+            flash("Select a valid group.", "error")
+            return redirect(
+                url_for(".competition_page", competition_id=competition_id), code=303
+            )
+        group_id = int(raw_group)
+        group = next(
+            (item for item in list_groups() if item.id == group_id),
+            None,
+        )
+        if group is None or program["shooter_number"] not in group.shooter_numbers:
+            flash("Select a group that contains this program's shooter.", "error")
+            return redirect(
+                url_for(".competition_page", competition_id=competition_id), code=303
+            )
+
     raw_category = request.form.get("override_category_id", "").strip()
     override_category_id = None
     if raw_category:
@@ -319,24 +355,73 @@ def add_competition_program(competition_id: int) -> Response:
                 url_for(".competition_page", competition_id=competition_id), code=303
             )
 
-    matches = [
-        category
-        for category in categories
-        if _program_matches_category(program, category, competition["date"])
-    ]
-    status = "included" if matches and override_category_id is None else "exception"
+    status = _competition_program_status(
+        program,
+        categories,
+        competition["date"],
+        override_category_id,
+    )
     if not save_competition_program(
-        competition_id, programm_id, status, override_category_id
+        competition_id, programm_id, status, override_category_id, group_id
     ):
         flash("Could not add the program. Check the logs.", "error")
     elif status == "exception":
-        flash(
-            "Program added as an exception. Assign a subcategory to rank it.",
-            "warning",
-        )
+        if override_category_id is not None:
+            flash(
+                "Program does not match the selected subcategory and was added as a forced exception.",
+                "warning",
+            )
+        else:
+            flash(
+                "Program does not match any subcategory. Assign one manually if it should be ranked.",
+                "warning",
+            )
     else:
         flash("Program added to the competition.", "success")
 
+    return redirect(
+        url_for(".competition_page", competition_id=competition_id), code=303
+    )
+
+
+def assign_competition_program_group(
+    competition_id: int, programm_id: int
+) -> Response:
+    raw_group = request.form.get("group_id", "").strip()
+    group_id = None
+    if raw_group:
+        if not raw_group.isascii() or not raw_group.isdigit():
+            flash("Select a valid group.", "error")
+            return redirect(
+                url_for(".competition_page", competition_id=competition_id), code=303
+            )
+        group_id = int(raw_group)
+        program = next(
+            (
+                item
+                for item in list_competition_programs(competition_id)
+                if item["id"] == programm_id
+            ),
+            None,
+        )
+        group = next(
+            (item for item in list_groups() if item.id == group_id),
+            None,
+        )
+        if (
+            program is None
+            or group is None
+            or program["shooter_number"] not in group.shooter_numbers
+        ):
+            flash("Select a group that contains this program's shooter.", "error")
+            return redirect(
+                url_for(".competition_page", competition_id=competition_id), code=303
+            )
+
+    if set_competition_program_group(competition_id, programm_id, group_id):
+        flash("Program group assignment updated.", "success")
+    else:
+        flash("The program group assignment could not be saved.", "error")
     return redirect(
         url_for(".competition_page", competition_id=competition_id), code=303
     )
@@ -631,6 +716,7 @@ def export_competition_csv(competition_id: int) -> Response:
             "Place",
             "Shooter number",
             "Shooter",
+            "Group",
             "Score",
         ]
     )
@@ -650,8 +736,9 @@ def export_competition_csv(competition_id: int) -> Response:
                     competition["date"],
                     safe_cell(ranking["category"]["name"]),
                     entry["place"],
-                    entry["shooter_number"],
-                    safe_cell(entry["shooter_name"] or ""),
+                    entry.get("shooter_number"),
+                    safe_cell(entry.get("shooter_name") or ""),
+                    safe_cell(entry.get("group_name") or ""),
                     entry["result_score"],
                 ]
             )
@@ -703,6 +790,11 @@ def register_competition_routes(routes: Blueprint) -> None:
     routes.add_url_rule(
         "/competition/<int:competition_id>/programs/<int:programm_id>/remove",
         view_func=remove_competition_program_route,
+        methods=["POST"],
+    )
+    routes.add_url_rule(
+        "/competition/<int:competition_id>/programs/<int:programm_id>/group",
+        view_func=assign_competition_program_group,
         methods=["POST"],
     )
     routes.add_url_rule(
