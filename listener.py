@@ -110,8 +110,7 @@ def analyse_data(data: str = "") -> None:
 
         elif dataType == "_PRCH":
             guid = row[25]
-            weapon_id = int(row[13])
-            targets[target_number].start_programm(shooter_number, weapon_id, time, guid)
+            targets[target_number].start_programm(shooter_number, None, time, guid)
         elif dataType == "_GRPH":
             series_type = int(row[9])
             guid = row[14]

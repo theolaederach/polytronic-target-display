@@ -40,7 +40,7 @@ async function updateCompetitionLive() {
                         ? `Shooter #${program.shooter_number}`
                         : "Unknown shooter"),
             );
-            appendCell(row, program.weapon);
+            appendCell(row, program.weapon ?? "Undefined");
             appendCell(row, program.shots);
             appendCell(row, program.score);
             liveRows.appendChild(row);

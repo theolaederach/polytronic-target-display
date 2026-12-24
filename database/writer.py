@@ -139,7 +139,7 @@ class InitTarget:
     def start_programm(
         self,
         shooter_number: int,
-        weapon_id: int,
+        weapon_id: int | None,
         time: str,
         guid: str,
         target_type: str = "A10",

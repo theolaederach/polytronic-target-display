@@ -525,7 +525,7 @@ block content %}
                                 program.shooter_number if program.shooter_number
                                 else "Unknown shooter" }}
                             </td>
-                            <td>{{ program.weapon or "Unknown weapon" }}</td>
+                            <td>{{ program.weapon or "Undefined" }}</td>
                             <td>
                                 {{ program.score_override if
                                 program.score_override is not none else
@@ -759,7 +759,7 @@ block content %}
                                 program.shooter_number if program.shooter_number
                                 else "Unknown shooter" }}
                             </td>
-                            <td>{{ program.weapon or "Unknown weapon" }}</td>
+                            <td>{{ program.weapon or "Undefined" }}</td>
                             <td>
                                 {{ program.score_base10 if program.score_base10
                                 is not none else "—" }}

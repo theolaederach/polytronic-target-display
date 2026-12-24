@@ -389,7 +389,7 @@ def getProgrammById(id) -> dict:
     request_programm = (
         "SELECT p.date, p.start_time, p.end_time, p.score_base10, p.score_base100, p.target_number, w.name, p.shooters_id "
         "FROM programm p "
-        "INNER JOIN weapons w ON p.weapon_id = w.id "
+        "LEFT JOIN weapons w ON p.weapon_id = w.id "
         "WHERE p.id = ?;"
     )
     reponse = execute_request(request_programm, (id,))
@@ -524,11 +524,11 @@ def getWeaponsRatio() -> dict:
     """
 
     request = (
-        "select w.abbreviation, count(p.id) "
+        "select COALESCE(w.abbreviation, 'Undefined'), count(p.id) "
         "from programm p "
-        "inner join weapons w "
+        "left join weapons w "
         "on p.weapon_id = w.id "
-        "group by p.weapon_id "
+        "group by p.weapon_id, w.abbreviation "
     )
 
     reponse = execute_request(request, ())
