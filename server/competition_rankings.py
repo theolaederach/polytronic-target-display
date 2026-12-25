@@ -135,6 +135,20 @@ def duplicate_group_category_names(
     ]
 
 
+def _result_score_base100(program: dict) -> int | None:
+    """Return the 100-base equivalent for a ranking program."""
+    score_override = program.get("score_override")
+    if score_override is not None:
+        return int(score_override) * 10
+
+    score_base100 = program.get("score_base100")
+    if score_base100 is not None:
+        return int(score_base100)
+
+    score_base10 = program.get("score_base10")
+    return int(score_base10) * 10 if score_base10 is not None else None
+
+
 def competition_rankings(
     competition: dict, categories: list[dict], programs: list[dict]
 ) -> list[dict]:
@@ -192,6 +206,11 @@ def competition_rankings(
                         member["result_score"]
                         for member in group["best_by_shooter"].values()
                     ),
+                    "result_score_base100": sum(
+                        _result_score_base100(member)
+                        for member in group["best_by_shooter"].values()
+                        if _result_score_base100(member) is not None
+                    ),
                 }
                 for group in best_by_group.values()
             ]
@@ -238,6 +257,11 @@ def competition_rankings(
             if program["result_score"] != previous_score:
                 place = index
                 previous_score = program["result_score"]
+            if category.get("category_type", "individual") != "group":
+                program = {
+                    **program,
+                    "result_score_base100": _result_score_base100(program),
+                }
             entries.append({**program, "place": place})
         standings.append({"category": category, "entries": entries})
     return standings

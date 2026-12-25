@@ -795,7 +795,7 @@ def export_competition_csv(competition_id: int) -> Response:
                     entry.get("shooter_number"),
                     safe_cell(entry.get("shooter_name") or ""),
                     safe_cell(entry.get("group_name") or ""),
-                    entry["result_score"],
+                    f'{entry["result_score"]} ({entry["result_score_base100"]})',
                 ]
             )
 

@@ -104,6 +104,7 @@ def category_leaderboard(category_id: int):
                 for member in entry.get("members", [])
             ],
             "score": entry["result_score"],
+            "score_base100": entry["result_score_base100"],
         }
         for entry in rankings[0]["entries"][:5]
     ]

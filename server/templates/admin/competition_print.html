@@ -65,7 +65,7 @@
                         {% else %}
                         <td>{{ entry.shooter_name or "Shooter #" ~ entry.shooter_number }}</td>
                         {% endif %}
-                        <td>{{ entry.result_score }}</td>
+                        <td>{{ entry.result_score }} ({{ entry.result_score_base100 }})</td>
                     </tr>
                     {% endfor %}
                 </tbody>

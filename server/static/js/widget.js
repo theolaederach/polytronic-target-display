@@ -104,7 +104,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const row = document.createElement("tr");
       const values = [String(entry.place), entry.name];
       if (isGroupCategory) values.push(entry.members.join(", "));
-      values.push(String(entry.score));
+      values.push(`${entry.score} (${entry.score_base100})`);
       values.forEach((value) => {
         const cell = document.createElement("td");
         cell.textContent = value;

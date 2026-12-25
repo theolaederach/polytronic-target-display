@@ -869,7 +869,7 @@ block content %}
                             <td>
                                 {{ entry.group_name or "Group #" ~ entry.group_id }}
                             </td>
-                            <td>{{ entry.result_score }}</td>
+                            <td>{{ entry.result_score }} ({{ entry.result_score_base100 }})</td>
                             <td>
                                 {% for member in entry.members %}
                                 {{ member.shooter_name or "Shooter #" ~ member.shooter_number }}{% if not loop.last %}, {% endif %}
@@ -880,7 +880,7 @@ block content %}
                                 {{ entry.shooter_name or "Shooter #" ~
                                 entry.shooter_number }}
                             </td>
-                            <td>{{ entry.result_score }}</td>
+                            <td>{{ entry.result_score }} ({{ entry.result_score_base100 }})</td>
                             <td>#{{ entry.id }}</td>
                             {% endif %}
                         </tr>

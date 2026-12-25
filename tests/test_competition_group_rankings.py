@@ -67,6 +67,7 @@ class GroupCompetitionRankingsTests(unittest.TestCase):
             ],
             [(1, 160, 2), (2, 100, 1)],
         )
+        self.assertEqual(ranking["entries"][0]["result_score_base100"], 1600)
         self.assertEqual(
             [member["shooter_name"] for member in ranking["entries"][0]["members"]],
             ["Shooter 10", "Shooter 11"],
