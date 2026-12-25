@@ -22,12 +22,13 @@ def get_best_results():
     """Return list of best shooters for today with average score per weapon/category."""
     today = datetime.date.today().strftime("%Y-%m-%d")
     query = (
-        "SELECT s.shooter_number, w.abbreviation, p.target_type, AVG(sh.score_base10) AS avg_score "
+        "SELECT s.shooter_number, COALESCE(w.abbreviation, 'Undefined'), p.target_type, "
+        "AVG(sh.score_base10) AS avg_score, AVG(sh.score_base100) AS avg_score_base100 "
         "FROM shots sh "
         "JOIN series se ON sh.series_id = se.id "
         "JOIN programm p ON se.programm_id = p.id "
         "JOIN shooters s ON p.shooters_id = s.id "
-        "JOIN weapons w ON p.weapon_id = w.id "
+        "LEFT JOIN weapons w ON p.weapon_id = w.id "
         "WHERE p.date = ? "
         "GROUP BY s.id, w.id, p.target_type "
         "ORDER BY avg_score DESC "
@@ -36,13 +37,18 @@ def get_best_results():
     rows = execute_request(query, (today,))
     results = []
     for row in rows:
-        shooter_number, weapon, category, avg_score = row
+        shooter_number, weapon, category, avg_score, avg_score_base100 = row
         results.append(
             {
                 "shooter": shooter_number,
                 "weapon": weapon,
                 "category": category,
                 "score": round(avg_score, 2) if avg_score is not None else 0,
+                "score_base100": (
+                    round(avg_score_base100, 2)
+                    if avg_score_base100 is not None
+                    else 0
+                ),
             }
         )
     return results

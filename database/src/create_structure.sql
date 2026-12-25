@@ -24,6 +24,8 @@ CREATE SCHEMA IF NOT EXISTS `polytronic-target-display` ;
 USE `polytronic-target-display` ;
 
 DROP TABLE IF EXISTS `polytronic-target-display`.`competition_programs`;
+DROP TABLE IF EXISTS `polytronic-target-display`.`competition_slideshow_slides`;
+DROP TABLE IF EXISTS `polytronic-target-display`.`competition_slideshow_settings`;
 DROP TABLE IF EXISTS `polytronic-target-display`.`competition_categories`;
 DROP TABLE IF EXISTS `polytronic-target-display`.`competitions`;
 
@@ -267,6 +269,7 @@ CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`competition_categories` 
   `id` INT NOT NULL AUTO_INCREMENT,
   `competition_id` INT NOT NULL,
   `name` VARCHAR(100) NOT NULL,
+  `category_type` ENUM('individual', 'group') NOT NULL DEFAULT 'individual',
   `min_age` SMALLINT UNSIGNED NULL,
   `max_age` SMALLINT UNSIGNED NULL,
   `weapon_id` INT NULL,
@@ -290,6 +293,7 @@ CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`competition_programs` (
   `status` ENUM('pending', 'included', 'exception') NOT NULL,
   `override_category_id` INT NULL,
   `score_override` SMALLINT UNSIGNED NULL,
+  `group_id` INT NULL,
   `added_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`competition_id`, `programm_id`),
   CONSTRAINT `competition_programs_competition_FK`
@@ -306,6 +310,47 @@ CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`competition_programs` (
     FOREIGN KEY (`override_category_id`)
     REFERENCES `polytronic-target-display`.`competition_categories` (`id`)
     ON DELETE SET NULL
+    ON UPDATE NO ACTION,
+  CONSTRAINT `competition_programs_group_FK`
+    FOREIGN KEY (`group_id`)
+    REFERENCES `polytronic-target-display`.`groups` (`id`)
+    ON DELETE SET NULL
+    ON UPDATE NO ACTION
+)
+ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`competition_slideshow_settings` (
+  `competition_id` INT NOT NULL,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 0,
+  `delay_seconds` SMALLINT UNSIGNED NOT NULL DEFAULT 10,
+  PRIMARY KEY (`competition_id`),
+  CONSTRAINT `competition_slideshow_settings_competition_FK`
+    FOREIGN KEY (`competition_id`)
+    REFERENCES `polytronic-target-display`.`competitions` (`id`)
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION
+)
+ENGINE = InnoDB;
+
+CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`competition_slideshow_slides` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `competition_id` INT NOT NULL,
+  `slide_order` SMALLINT UNSIGNED NOT NULL,
+  `slide_type` ENUM('leaderboard', 'image', 'text') NOT NULL,
+  `category_id` INT NULL,
+  `content` TEXT NULL,
+  `image_path` VARCHAR(255) NULL,
+  PRIMARY KEY (`id`),
+  INDEX `competition_slideshow_order_idx` (`competition_id`, `slide_order`),
+  CONSTRAINT `competition_slideshow_slides_competition_FK`
+    FOREIGN KEY (`competition_id`)
+    REFERENCES `polytronic-target-display`.`competitions` (`id`)
+    ON DELETE CASCADE
+    ON UPDATE NO ACTION,
+  CONSTRAINT `competition_slideshow_slides_category_FK`
+    FOREIGN KEY (`category_id`)
+    REFERENCES `polytronic-target-display`.`competition_categories` (`id`)
+    ON DELETE CASCADE
     ON UPDATE NO ACTION
 )
 ENGINE = InnoDB;

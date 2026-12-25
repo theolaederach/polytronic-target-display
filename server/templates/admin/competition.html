@@ -1,8 +1,7 @@
-{% extends "admin/base.html" %}
-{% block title %}Compétitions{% endblock %}
-{% block content %}
+{% extends "admin/base.html" %} {% block title %}Competitions{% endblock %} {%
+block content %}
 
-<h1>Compétitions</h1>
+<h1>Competitions</h1>
 
 {% for category, message in get_flashed_messages(with_categories=true) %}
 <p class="alert alert-{{ category }}" role="status">{{ message }}</p>
@@ -10,7 +9,7 @@
 
 <div class="competition-layout">
     <aside class="container competition-list">
-        <h2>Mes compétitions</h2>
+        <h2>My competitions</h2>
         {% if competitions %}
         <ul>
             {% for item in competitions %}
@@ -20,24 +19,38 @@
                     {% if competition and item.id == competition.id %}aria-current="page"{% endif %}
                 >
                     <span>{{ item.name }}</span>
-                    <time datetime="{{ item.date }}">{{ item.date.strftime("%d.%m.%Y") }}</time>
-                    {% if item.is_active %}<span class="competition-status active">Active</span>{% endif %}
+                    <time datetime="{{ item.date }}"
+                        >{{ item.date.strftime("%d.%m.%Y") }}</time
+                    >
+                    {% if item.is_active %}<span
+                        class="competition-status active"
+                        >Active</span
+                    >{% endif %}
                 </a>
             </li>
             {% endfor %}
         </ul>
         {% else %}
-        <p class="muted">Aucune compétition créée.</p>
+        <p class="muted">No competition has been created.</p>
         {% endif %}
 
-        <h2>Nouvelle compétition</h2>
-        <form method="post" action="{{ url_for('.competition_page') }}" class="stacked-form">
+        <h2>New competition</h2>
+        <form
+            method="post"
+            action="{{ url_for('.competition_page') }}"
+            class="stacked-form"
+        >
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-            <label for="competition-name">Nom</label>
+            <label for="competition-name">Name</label>
             <input id="competition-name" name="name" maxlength="100" required />
             <label for="competition-date">Date</label>
-            <input id="competition-date" type="date" name="competition_date" required />
-            <button type="submit" class="btn btn-primary">Créer</button>
+            <input
+                id="competition-date"
+                type="date"
+                name="competition_date"
+                required
+            />
+            <button type="submit" class="btn btn-primary">Create</button>
         </form>
     </aside>
 
@@ -48,24 +61,49 @@
                 <div>
                     <h2>{{ competition.name }}</h2>
                     <p class="muted">
-                        {{ competition.date.strftime("%d.%m.%Y") }}
-                        {% if competition.is_active %}· Mode compétition actif{% else %}· Mode compétition désactivé{% endif %}
+                        {{ competition.date.strftime("%d.%m.%Y") }} {% if
+                        competition.is_active %}· Competition mode active{% else
+                        %}· Competition mode inactive{% endif %}
                     </p>
                 </div>
                 <div class="competition-actions">
-                    <form method="post" action="{{ url_for('.toggle_competition', competition_id=competition.id) }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                        <input type="hidden" name="active" value="{{ 0 if competition.is_active else 1 }}" />
-                        <button type="submit" class="btn {{ 'btn-secondary' if competition.is_active else 'btn-primary' }}">
-                            {{ "Désactiver le mode" if competition.is_active else "Activer le mode" }}
+                    <form
+                        method="post"
+                        action="{{ url_for('.toggle_competition', competition_id=competition.id) }}"
+                    >
+                        <input
+                            type="hidden"
+                            name="csrf_token"
+                            value="{{ csrf_token() }}"
+                        />
+                        <input
+                            type="hidden"
+                            name="active"
+                            value="{{ 0 if competition.is_active else 1 }}"
+                        />
+                        <button
+                            type="submit"
+                            class="btn {{ 'btn-secondary' if competition.is_active else 'btn-primary' }}"
+                        >
+                            {{ "Deactivate mode" if competition.is_active
+                            else "Activate mode" }}
                         </button>
                     </form>
-                    <a class="btn btn-secondary" href="{{ url_for('.export_competition_csv', competition_id=competition.id) }}">Exporter CSV</a>
-                    <a class="btn btn-secondary" href="{{ url_for('.print_competition', competition_id=competition.id) }}">Imprimer / PDF</a>
+                    <a
+                        class="btn btn-secondary"
+                        href="{{ url_for('.export_competition_csv', competition_id=competition.id) }}"
+                        >Export CSV</a
+                    >
+                    <a
+                        class="btn btn-secondary"
+                        href="{{ url_for('.print_competition', competition_id=competition.id) }}"
+                        >Print / PDF</a
+                    >
                 </div>
             </div>
             <p class="muted">
-                Les nouveaux programmes terminés pendant le mode compétition apparaissent dans la liste ci-dessous pour validation.
+                New completed programs recorded while competition mode is active
+                appear below for validation.
             </p>
             {% if competition.is_active %}
             <div
@@ -75,12 +113,20 @@
                 data-pending-count="{{ programs|selectattr('status', 'equalto', 'pending')|list|length }}"
                 aria-live="polite"
             >
-                <h3>Scores en direct</h3>
-                <p id="competition-live-status" class="muted">Chargement des cibles…</p>
+                <h3>Live scores</h3>
+                <p id="competition-live-status" class="muted">
+                    Loading targets…
+                </p>
                 <div class="table-wrapper">
                     <table>
                         <thead>
-                            <tr><th>Cible</th><th>Tireur</th><th>Arme</th><th>Tirs</th><th>Score provisoire</th></tr>
+                            <tr>
+                                <th>Target</th>
+                                <th>Shooter</th>
+                                <th>Weapon</th>
+                                <th>Shots</th>
+                                <th>Provisional score</th>
+                            </tr>
                         </thead>
                         <tbody id="competition-live-rows"></tbody>
                     </table>
@@ -90,119 +136,563 @@
         </section>
 
         <section class="container">
-            <h2>Sous-catégories</h2>
+            <h2>Target display widget</h2>
+            <p class="muted">
+                Build an ordered slideshow shown after the target grid. Every
+                display uses the same delay and follows the same slide schedule.
+            </p>
+            <form
+                method="post"
+                action="{{ url_for('.save_competition_widget_route', competition_id=competition.id) }}"
+                enctype="multipart/form-data"
+                id="widget-slideshow-form"
+                class="stacked-form"
+            >
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token() }}"
+                />
+                <label class="widget-enable">
+                    <input
+                        type="checkbox"
+                        name="widget_enabled"
+                        value="1"
+                        {%
+                        if
+                        widget.enabled
+                        %}checked{%
+                        endif
+                        %}
+                    />
+                    Enable widget on target displays
+                </label>
+                <div class="form-field">
+                    <label for="widget-delay">Slide delay (seconds)</label>
+                    <input
+                        id="widget-delay"
+                        type="number"
+                        name="delay_seconds"
+                        min="3"
+                        max="120"
+                        value="{{ widget.delay_seconds }}"
+                        required
+                    />
+                </div>
+                <p class="muted">
+                    The slideshow loops continuously. Delay applies to every
+                    slide.
+                </p>
+                <div id="widget-slides" class="widget-slides">
+                    {% for slide in widget.slides %}
+                    <article class="widget-slide" data-widget-slide>
+                        <input
+                            type="hidden"
+                            value="{{ slide.id }}"
+                            data-name-key="slide_id"
+                        />
+                        <div class="form-field">
+                            <label>Slide type</label>
+                            <select data-name-key="slide_type" data-slide-type>
+                                <option
+                                    value="leaderboard"
+                                    {% if slide.type == "leaderboard" %}selected{% endif %}
+                                >
+                                    Category top five
+                                </option>
+                                <option
+                                    value="image"
+                                    {% if slide.type == "image" %}selected{% endif %}
+                                >
+                                    Image
+                                </option>
+                                <option
+                                    value="text"
+                                    {% if slide.type == "text" %}selected{% endif %}
+                                >
+                                    Custom text
+                                </option>
+                            </select>
+                        </div>
+                        <div class="form-field" data-slide-field="leaderboard">
+                            <label>Competition category</label>
+                            <select data-name-key="category_id">
+                                <option value="">Select a category</option>
+                                {% for category in categories %}
+                                <option
+                                    value="{{ category.id }}"
+                                    {% if slide.category_id == category.id %}selected{% endif %}
+                                >
+                                    {{ category.name }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-field" data-slide-field="text">
+                            <label
+                                >Text (basic Markdown: headings, **bold**,
+                                *italic*)</label
+                            >
+                            <textarea
+                                data-name-key="content"
+                                rows="5"
+                                maxlength="10000"
+                            >
+{{ slide.content or "" }}</textarea>
+                        </div>
+                        <div class="form-field" data-slide-field="image">
+                            {% if slide.image_path %}
+                            <img
+                                class="widget-image-preview"
+                                src="{{ url_for('static', filename=slide.image_path) }}"
+                                alt="Current slide image"
+                            />
+                            <p class="muted">
+                                Choose a new file to replace this image.
+                            </p>
+                            {% endif %}
+                            <label
+                                >Upload image (PNG, JPEG, GIF, or WebP; up to 5
+                                MB)</label
+                            >
+                            <input
+                                type="file"
+                                data-name-key="image"
+                                accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp"
+                            />
+                        </div>
+                        <div class="widget-slide-actions">
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                data-slide-up
+                            >
+                                Move up
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                data-slide-down
+                            >
+                                Move down
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-danger"
+                                data-slide-remove
+                            >
+                                Remove
+                            </button>
+                        </div>
+                    </article>
+                    {% endfor %}
+                </div>
+                <input
+                    type="hidden"
+                    id="widget-slide-count"
+                    name="slide_count"
+                    value="{{ widget.slides|length }}"
+                />
+                <div class="widget-form-actions">
+                    <button
+                        type="button"
+                        id="widget-add-slide"
+                        class="btn btn-secondary"
+                    >
+                        Add slide
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        Save widget
+                    </button>
+                </div>
+            </form>
+
+            <template id="widget-slide-template">
+                <article class="widget-slide" data-widget-slide>
+                    <input type="hidden" value="" data-name-key="slide_id" />
+                    <div class="form-field">
+                        <label>Slide type</label>
+                        <select data-name-key="slide_type" data-slide-type>
+                            <option value="leaderboard">
+                                Category top five
+                            </option>
+                            <option value="image">Image</option>
+                            <option value="text">Custom text</option>
+                        </select>
+                    </div>
+                    <div class="form-field" data-slide-field="leaderboard">
+                        <label>Competition category</label>
+                        <select data-name-key="category_id">
+                            <option value="">Select a category</option>
+                            {% for category in categories %}
+                            <option value="{{ category.id }}">
+                                {{ category.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-field" data-slide-field="text">
+                        <label
+                            >Text (basic Markdown: headings, **bold**,
+                            *italic*)</label
+                        >
+                        <textarea
+                            data-name-key="content"
+                            rows="5"
+                            maxlength="10000"
+                        ></textarea>
+                    </div>
+                    <div class="form-field" data-slide-field="image">
+                        <label
+                            >Upload image (PNG, JPEG, GIF, or WebP; up to 5
+                            MB)</label
+                        >
+                        <input
+                            type="file"
+                            data-name-key="image"
+                            accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp"
+                        />
+                    </div>
+                    <div class="widget-slide-actions">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-slide-up
+                        >
+                            Move up
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-slide-down
+                        >
+                            Move down
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-danger"
+                            data-slide-remove
+                        >
+                            Remove
+                        </button>
+                    </div>
+                </article>
+            </template>
+        </section>
+
+        <section class="container">
+            <h2>Subcategories</h2>
             {% if categories %}
             <div class="table-wrapper">
                 <table>
                     <thead>
-                        <tr><th>Nom</th><th>Âge à la date du concours</th><th>Arme</th></tr>
+                        <tr>
+                            <th>Name</th>
+                            <th>Type</th>
+                            <th>Age on competition date</th>
+                            <th>Weapon</th>
+                        </tr>
                     </thead>
                     <tbody>
                         {% for category in categories %}
                         <tr>
                             <td>{{ category.name }}</td>
                             <td>
-                                {% if category.min_age is none and category.max_age is none %}
-                                Tous les âges
-                                {% elif category.min_age is none %}
-                                Jusqu’à {{ category.max_age }} ans
-                                {% elif category.max_age is none %}
-                                Dès {{ category.min_age }} ans
-                                {% else %}
-                                {{ category.min_age }}–{{ category.max_age }} ans
-                                {% endif %}
+                                {{ "Group" if category.category_type == "group" else "Individual" }}
                             </td>
-                            <td>{{ category.weapon or "Toutes les armes" }}</td>
+                            <td>
+                                {% if category.category_type == "group" %}
+                                Not applicable
+                                {% elif category.min_age is none and
+                                category.max_age is none %} All ages {%
+                                elif category.min_age is none %} Up to {{
+                                category.max_age }} years {% elif category.max_age
+                                is none %} From {{ category.min_age }} years {%
+                                else %} {{ category.min_age }}–{{
+                                category.max_age }} years {% endif %}
+                            </td>
+                            <td>{{ category.weapon or "All weapons" }}</td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
             {% else %}
-            <p class="muted">Ajoutez des sous-catégories pour définir les critères d’éligibilité.</p>
+            <p class="muted">
+                Add subcategories to define eligibility criteria.
+            </p>
             {% endif %}
 
-            <form method="post" action="{{ url_for('.add_competition_category', competition_id=competition.id) }}" class="category-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <form
+                method="post"
+                action="{{ url_for('.add_competition_category', competition_id=competition.id) }}"
+                class="category-form"
+            >
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token() }}"
+                />
                 <div class="form-field">
-                    <label for="category-name">Nom de la sous-catégorie</label>
-                    <input id="category-name" name="name" maxlength="100" placeholder="Ex. Juniors FASS-90" required />
+                    <label for="category-name">Subcategory name</label>
+                    <input
+                        id="category-name"
+                        name="name"
+                        maxlength="100"
+                        placeholder="e.g. Juniors FASS-90"
+                        required
+                    />
                 </div>
                 <div class="form-field">
-                    <label for="category-min-age">Âge minimum</label>
-                    <input id="category-min-age" name="min_age" type="number" min="0" max="120" />
+                    <label for="category-type">Category type</label>
+                    <select id="category-type" name="category_type" required>
+                        <option value="individual">Individual</option>
+                        <option value="group">Group</option>
+                    </select>
                 </div>
                 <div class="form-field">
-                    <label for="category-max-age">Âge maximum</label>
-                    <input id="category-max-age" name="max_age" type="number" min="0" max="120" />
+                    <label for="category-min-age">Minimum age (individual only)</label>
+                    <input
+                        id="category-min-age"
+                        name="min_age"
+                        type="number"
+                        min="0"
+                        max="120"
+                    />
                 </div>
                 <div class="form-field">
-                    <label for="category-weapon">Arme</label>
+                    <label for="category-max-age">Maximum age (individual only)</label>
+                    <input
+                        id="category-max-age"
+                        name="max_age"
+                        type="number"
+                        min="0"
+                        max="120"
+                    />
+                </div>
+                <div class="form-field">
+                    <label for="category-weapon">Weapon</label>
                     <select id="category-weapon" name="weapon_id">
-                        <option value="">Toutes les armes</option>
+                        <option value="">All weapons</option>
                         {% for weapon in weapons %}
-                        <option value="{{ weapon.id }}">{{ weapon.name }}</option>
+                        <option value="{{ weapon.id }}">
+                            {{ weapon.name }}
+                        </option>
                         {% endfor %}
                     </select>
                 </div>
-                <button type="submit" class="btn btn-primary">Ajouter la sous-catégorie</button>
+                <button type="submit" class="btn btn-primary">
+                    Add subcategory
+                </button>
             </form>
         </section>
 
         <section class="container">
-            <h2>Programmes de la compétition <span class="badge">{{ programs|length }}</span></h2>
-            <p class="muted">Un programme regroupe plusieurs séries et tirs. Les programmes en attente ne sont pas encore classés.</p>
+            <h2>
+                Competition programs
+                <span class="badge">{{ programs|length }}</span>
+            </h2>
+            <p class="muted">
+                Pending programs are not ranked until confirmed.
+                Assign a group to a program to include its score in group categories.
+                The top score per group member is counted.
+            </p>
             {% if programs %}
             <div class="table-wrapper">
                 <table>
                     <thead>
-                        <tr><th>Programme</th><th>Tireur</th><th>Arme</th><th>Score</th><th>État / catégories</th><th>Action</th></tr>
+                        <tr>
+                            <th>Program</th>
+                            <th>Shooter</th>
+                            <th>Weapon</th>
+                            <th>Score</th>
+                            <th>Status / categories</th>
+                            <th>Action</th>
+                        </tr>
                     </thead>
                     <tbody>
                         {% for program in programs %}
                         <tr>
-                            <td>#{{ program.id }}<br /><span class="muted">{{ program.date.strftime("%d.%m.%Y") if program.date else "—" }} {{ program.end_time }}</span></td>
-                            <td>{{ program.shooter_name or "Tireur #" ~ program.shooter_number if program.shooter_number else "Tireur inconnu" }}</td>
-                            <td>{{ program.weapon or "Arme inconnue" }}</td>
                             <td>
-                                {{ program.score_override if program.score_override is not none else program.score_base10 if program.score_base10 is not none else "—" }}
-                                {% if program.score_override is not none %}<br /><span class="muted">Corrigé (initial : {{ program.score_base10 }})</span>{% endif %}
+                                #{{ program.id }}<br /><span class="muted"
+                                    >{{ program.date.strftime("%d.%m.%Y") if
+                                    program.date else "—" }} {{ program.end_time
+                                    }}</span
+                                >
                             </td>
                             <td>
-                                <span class="competition-status {{ program.status }}">{{ {"pending": "À valider", "included": "Inclus", "exception": "Exception"}.get(program.status, program.status) }}</span>
-                                {% if program.override_category %}<br />{{ program.override_category }} (affectation manuelle)
-                                {% elif program.matching_categories %}<br />{{ program.matching_categories|join(", ") }}
-                                {% elif program.status != "pending" %}<br /><span class="muted">Aucune catégorie correspondante</span>
+                                {{ program.shooter_name or "Shooter #" ~
+                                program.shooter_number if program.shooter_number
+                                else "Unknown shooter" }}
+                            </td>
+                            <td>{{ program.weapon or "Undefined" }}</td>
+                            <td>
+                                {{ program.score_override if
+                                program.score_override is not none else
+                                program.score_base10 if program.score_base10 is
+                                not none else "—" }} {% if
+                                program.score_override is not none %}<br /><span
+                                    class="muted"
+                                    >Corrected (initial: {{ program.score_base10
+                                    }})</span
+                                >{% endif %}
+                            </td>
+                            <td>
+                                <span
+                                    class="competition-status {{ program.status }}"
+                                    >{{ {"pending": "Pending", "included":
+                                    "Included", "exception":
+                                    "Exception"}.get(program.status,
+                                    program.status) }}</span
+                                >
+                                {% if program.override_category %}<br />{{
+                                program.override_category }} (manual
+                                assignment) {% elif program.matching_categories
+                                %}<br />{{ program.matching_categories|join(",
+                                ") }} {% elif program.status != "pending" %}<br /><span
+                                    class="muted"
+                                    >No matching category</span
+                                >
+                                {% endif %}
+                                {% if program.group_name %}
+                                <br />Group: {{ program.group_name }}
                                 {% endif %}
                             </td>
                             <td>
                                 {% if program.status == "pending" %}
-                                <form method="post" action="{{ url_for('.add_competition_program', competition_id=competition.id) }}" class="inline-form">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                                    <input type="hidden" name="programm_id" value="{{ program.id }}" />
-                                    <select name="override_category_id" aria-label="Sous-catégorie à affecter manuellement">
-                                        <option value="">Choisir automatiquement</option>
-                                        {% for category in categories %}<option value="{{ category.id }}">{{ category.name }}</option>{% endfor %}
+                                <form
+                                    method="post"
+                                    action="{{ url_for('.add_competition_program', competition_id=competition.id) }}"
+                                    class="inline-form"
+                                >
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="{{ csrf_token() }}"
+                                    />
+                                    <input
+                                        type="hidden"
+                                        name="programm_id"
+                                        value="{{ program.id }}"
+                                    />
+                                    <select
+                                        name="override_category_id"
+                                        aria-label="Subcategory to assign manually"
+                                    >
+                                        <option value="">
+                                            Choose automatically
+                                        </option>
+                                        {% for category in categories %}
+                                        <option value="{{ category.id }}">
+                                            {{ category.name }}{% if category.name not in program.matching_categories %} (outside criteria — force){% endif %}
+                                        </option>
+                                        {% endfor %}
                                     </select>
-                                    <button type="submit" class="btn btn-primary">Confirmer</button>
+                                    <select name="group_id" aria-label="Assign program to a group">
+                                        <option value="">No group</option>
+                                        {% for group in groups %}
+                                        {% if program.shooter_number in group.shooter_numbers %}
+                                        <option
+                                            value="{{ group.id }}"
+                                            {% if program.group_id == group.id or (program.group_id is none and program.program_group_id == group.id) %}selected{% endif %}
+                                        >
+                                            {{ group.name }}
+                                        </option>
+                                        {% endif %}
+                                        {% endfor %}
+                                    </select>
+                                    <label>
+                                        <input
+                                            type="checkbox"
+                                            name="force_group_duplicate"
+                                            value="1"
+                                        />
+                                        Force duplicate in a group category
+                                    </label>
+                                    <button
+                                        type="submit"
+                                        class="btn btn-primary"
+                                    >
+                                        Confirm
+                                    </button>
                                 </form>
                                 {% else %}
-                                    <form method="post" action="{{ url_for('.correct_competition_program_score', competition_id=competition.id, programm_id=program.id) }}" class="inline-form">
-                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                <form
+                                    method="post"
+                                    action="{{ url_for('.assign_competition_program_group', competition_id=competition.id, programm_id=program.id) }}"
+                                    class="inline-form"
+                                >
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="{{ csrf_token() }}"
+                                    />
+                                    <select name="group_id" aria-label="Assign program to a group">
+                                        <option value="">No group</option>
+                                        {% for group in groups %}
+                                        {% if program.shooter_number in group.shooter_numbers %}
+                                        <option
+                                            value="{{ group.id }}"
+                                            {% if program.group_id == group.id or (program.group_id is none and program.program_group_id == group.id) %}selected{% endif %}
+                                        >
+                                            {{ group.name }}
+                                        </option>
+                                        {% endif %}
+                                        {% endfor %}
+                                    </select>
+                                    <label>
                                         <input
-                                            type="number"
-                                            name="score_override"
-                                            min="0"
-                                            max="65535"
-                                            value="{{ program.score_override if program.score_override is not none else '' }}"
-                                            placeholder="Score corrigé"
-                                            aria-label="Score corrigé pour le programme {{ program.id }}"
+                                            type="checkbox"
+                                            name="force_group_duplicate"
+                                            value="1"
                                         />
-                                        <button type="submit" class="btn btn-secondary">Corriger</button>
-                                    </form>
-                                <form method="post" action="{{ url_for('.remove_competition_program_route', competition_id=competition.id, programm_id=program.id) }}">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                                    <button type="submit" class="btn btn-danger">Retirer</button>
+                                        Force duplicate in a group category
+                                    </label>
+                                    <button type="submit" class="btn btn-secondary">
+                                        Save group
+                                    </button>
+                                </form>
+                                <form
+                                    method="post"
+                                    action="{{ url_for('.correct_competition_program_score', competition_id=competition.id, programm_id=program.id) }}"
+                                    class="inline-form"
+                                >
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="{{ csrf_token() }}"
+                                    />
+                                    <input
+                                        type="number"
+                                        name="score_override"
+                                        min="0"
+                                        max="65535"
+                                        value="{{ program.score_override if program.score_override is not none else '' }}"
+                                        placeholder="Corrected score"
+                                        aria-label="Corrected score for program {{ program.id }}"
+                                    />
+                                    <button
+                                        type="submit"
+                                        class="btn btn-secondary"
+                                    >
+                                        Correct
+                                    </button>
+                                </form>
+                                <form
+                                    method="post"
+                                    action="{{ url_for('.remove_competition_program_route', competition_id=competition.id, programm_id=program.id) }}"
+                                >
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="{{ csrf_token() }}"
+                                    />
+                                    <button
+                                        type="submit"
+                                        class="btn btn-danger"
+                                    >
+                                        Remove
+                                    </button>
                                 </form>
                                 {% endif %}
                             </td>
@@ -212,45 +702,131 @@
                 </table>
             </div>
             {% else %}
-            <p class="muted">Aucun programme ajouté pour le moment.</p>
+            <p class="muted">No program has been added yet.</p>
             {% endif %}
         </section>
 
         <section class="container">
-            <h2>Ajouter un programme terminé</h2>
-            <form method="get" action="{{ url_for('.competition_page') }}" class="program-search">
-                <input type="hidden" name="competition_id" value="{{ competition.id }}" />
-                <label for="program-search">Recherche par numéro de programme, tireur ou arme</label>
-                <input id="program-search" name="q" value="{{ search }}" maxlength="100" />
-                <button type="submit" class="btn btn-secondary">Rechercher</button>
+            <h2>Add a completed program</h2>
+            <form
+                method="get"
+                action="{{ url_for('.competition_page') }}"
+                class="program-search"
+            >
+                <input
+                    type="hidden"
+                    name="competition_id"
+                    value="{{ competition.id }}"
+                />
+                <label for="program-search"
+                    >Search by program number, shooter, or weapon</label
+                >
+                <input
+                    id="program-search"
+                    name="q"
+                    value="{{ search }}"
+                    maxlength="100"
+                />
+                <button type="submit" class="btn btn-secondary">
+                    Search
+                </button>
             </form>
             {% if candidates %}
             <div class="table-wrapper">
                 <table>
                     <thead>
-                        <tr><th>Programme</th><th>Tireur</th><th>Arme</th><th>Score</th><th>Correspondance</th><th>Ajout</th></tr>
+                        <tr>
+                            <th>Program</th>
+                            <th>Shooter</th>
+                            <th>Weapon</th>
+                            <th>Score</th>
+                            <th>Match</th>
+                            <th>Add</th>
+                        </tr>
                     </thead>
                     <tbody>
                         {% for program in candidates %}
                         <tr>
-                            <td>#{{ program.id }}<br /><span class="muted">{{ program.date.strftime("%d.%m.%Y") if program.date else "—" }} {{ program.end_time }}</span></td>
-                            <td>{{ program.shooter_name or "Tireur #" ~ program.shooter_number if program.shooter_number else "Tireur inconnu" }}</td>
-                            <td>{{ program.weapon or "Arme inconnue" }}</td>
-                            <td>{{ program.score_base10 if program.score_base10 is not none else "—" }}</td>
                             <td>
-                                {% if program.matching_categories %}{{ program.matching_categories|join(", ") }}
-                                {% else %}<span class="competition-status exception">Hors critères</span>{% endif %}
+                                #{{ program.id }}<br /><span class="muted"
+                                    >{{ program.date.strftime("%d.%m.%Y") if
+                                    program.date else "—" }} {{ program.end_time
+                                    }}</span
+                                >
                             </td>
                             <td>
-                                <form method="post" action="{{ url_for('.add_competition_program', competition_id=competition.id) }}" class="inline-form">
-                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                                    <input type="hidden" name="programm_id" value="{{ program.id }}" />
-                                    <select name="override_category_id" aria-label="Sous-catégorie à affecter manuellement">
-                                        <option value="">Sans affectation manuelle</option>
-                                        {% for category in categories %}<option value="{{ category.id }}">{{ category.name }}</option>{% endfor %}
+                                {{ program.shooter_name or "Shooter #" ~
+                                program.shooter_number if program.shooter_number
+                                else "Unknown shooter" }}
+                            </td>
+                            <td>{{ program.weapon or "Undefined" }}</td>
+                            <td>
+                                {{ program.score_base10 if program.score_base10
+                                is not none else "—" }}
+                            </td>
+                            <td>
+                                {% if program.matching_categories %}{{
+                                program.matching_categories|join(", ") }} {%
+                                else %}<span
+                                    class="competition-status exception"
+                                    >Outside criteria</span
+                                >{% endif %}
+                            </td>
+                            <td>
+                                <form
+                                    method="post"
+                                    action="{{ url_for('.add_competition_program', competition_id=competition.id) }}"
+                                    class="inline-form"
+                                >
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="{{ csrf_token() }}"
+                                    />
+                                    <input
+                                        type="hidden"
+                                        name="programm_id"
+                                        value="{{ program.id }}"
+                                    />
+                                    <select
+                                        name="override_category_id"
+                                        aria-label="Subcategory to assign manually"
+                                    >
+                                        <option value="">
+                                            No manual assignment
+                                        </option>
+                                        {% for category in categories %}
+                                        <option value="{{ category.id }}">
+                                            {{ category.name }}{% if category.name not in program.matching_categories %} (outside criteria — force){% endif %}
+                                        </option>
+                                        {% endfor %}
                                     </select>
-                                    <button type="submit" class="btn btn-primary">
-                                        {{ "Ajouter" if program.matching_categories else "Forcer l’ajout" }}
+                                    <select name="group_id" aria-label="Assign program to a group">
+                                        <option value="">No group</option>
+                                        {% for group in groups %}
+                                        {% if program.shooter_number in group.shooter_numbers %}
+                                        <option
+                                            value="{{ group.id }}"
+                                            {% if program.program_group_id == group.id %}selected{% endif %}
+                                        >
+                                            {{ group.name }}
+                                        </option>
+                                        {% endif %}
+                                        {% endfor %}
+                                    </select>
+                                    <label>
+                                        <input
+                                            type="checkbox"
+                                            name="force_group_duplicate"
+                                            value="1"
+                                        />
+                                        Force duplicate in a group category
+                                    </label>
+                                    <button
+                                        type="submit"
+                                        class="btn btn-primary"
+                                    >
+                                        {{ "Add" if program.matching_categories else "Force add" }}
                                     </button>
                                 </form>
                             </td>
@@ -260,51 +836,80 @@
                 </table>
             </div>
             {% else %}
-            <p class="muted">Aucun programme terminé correspondant à cette recherche.</p>
+            <p class="muted">
+                No completed program matches this search.
+            </p>
             {% endif %}
         </section>
 
         <section class="container">
-            <h2>Classements individuels</h2>
-            {% if categories %}
-            {% for ranking in rankings %}
+            <h2>Competition rankings</h2>
+            {% if categories %} {% for ranking in rankings %}
             <h3>{{ ranking.category.name }}</h3>
             {% if ranking.entries %}
             <div class="table-wrapper">
                 <table>
-                    <thead><tr><th>Rang</th><th>Tireur</th><th>Score du meilleur programme</th><th>Programme</th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th>Rank</th>
+                            <th>{{ "Group" if ranking.category.category_type == "group" else "Shooter" }}</th>
+                            <th>{{ "Group total" if ranking.category.category_type == "group" else "Best program score" }}</th>
+                            {% if ranking.category.category_type == "group" %}
+                            <th>Shooters</th>
+                            {% else %}
+                            <th>Program</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
                     <tbody>
                         {% for entry in ranking.entries %}
                         <tr>
                             <td>{{ entry.place }}</td>
-                            <td>{{ entry.shooter_name or "Tireur #" ~ entry.shooter_number }}</td>
-                            <td>{{ entry.result_score }}</td>
+                            {% if ranking.category.category_type == "group" %}
+                            <td>
+                                {{ entry.group_name or "Group #" ~ entry.group_id }}
+                            </td>
+                            <td>{{ entry.result_score }} ({{ entry.result_score_base100 }})</td>
+                            <td>
+                                {% for member in entry.members %}
+                                {{ member.shooter_name or "Shooter #" ~ member.shooter_number }}{% if not loop.last %}, {% endif %}
+                                {% endfor %}
+                            </td>
+                            {% else %}
+                            <td>
+                                {{ entry.shooter_name or "Shooter #" ~
+                                entry.shooter_number }}
+                            </td>
+                            <td>{{ entry.result_score }} ({{ entry.result_score_base100 }})</td>
                             <td>#{{ entry.id }}</td>
+                            {% endif %}
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
             {% else %}
-            <p class="muted">Aucun résultat classé dans cette sous-catégorie.</p>
-            {% endif %}
-            {% endfor %}
-            {% else %}
-            <p class="muted">Créez des sous-catégories pour afficher les classements.</p>
+            <p class="muted">
+                No ranked result in this subcategory.
+            </p>
+            {% endif %} {% endfor %} {% else %}
+            <p class="muted">
+                Create subcategories to display rankings.
+            </p>
             {% endif %}
         </section>
         {% else %}
         <section class="container">
-            <h2>Commencez par créer une compétition</h2>
-            <p class="muted">Ajoutez ensuite ses sous-catégories et les programmes terminés à prendre en compte.</p>
+            <h2>Start by creating a competition</h2>
+            <p class="muted">
+                Then add subcategories and completed programs to include.
+            </p>
         </section>
         {% endif %}
     </main>
 </div>
-{% endblock %}
-
-{% block scripts %}
-{% if competition and competition.is_active %}
+{% endblock %} {% block scripts %} {% if competition %}
+<script src="{{ url_for('static', filename='js/widget-admin.js') }}"></script>
+{% if competition.is_active %}
 <script src="{{ url_for('static', filename='js/competition.js') }}"></script>
-{% endif %}
-{% endblock %}
+{% endif %} {% endif %} {% endblock %}

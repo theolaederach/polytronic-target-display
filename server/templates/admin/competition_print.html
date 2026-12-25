@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{{ competition.name }} — résultats</title>
+        <title>{{ competition.name }} — results</title>
         <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
         <style>
             body { background: white; color: #172033; }
@@ -32,8 +32,8 @@
     <body>
         <main>
             <div class="print-actions">
-                <button type="button" class="btn btn-primary" onclick="window.print()">Imprimer ou enregistrer en PDF</button>
-                <a class="btn btn-secondary" href="{{ url_for('.competition_page', competition_id=competition.id) }}">Retour à la compétition</a>
+                <button type="button" class="btn btn-primary" onclick="window.print()">Print or save as PDF</button>
+                <a class="btn btn-secondary" href="{{ url_for('.competition_page', competition_id=competition.id) }}">Back to competition</a>
             </div>
             <h1>{{ competition.name }}</h1>
             <p>{{ competition.date.strftime("%d.%m.%Y") }}</p>
@@ -41,19 +41,37 @@
             <h2>{{ ranking.category.name }}</h2>
             {% if ranking.entries %}
             <table>
-                <thead><tr><th>Rang</th><th>Tireur</th><th>Score</th></tr></thead>
+                <thead>
+                    <tr>
+                        <th>Rank</th>
+                        <th>{{ "Group" if ranking.category.category_type == "group" else "Shooter" }}</th>
+                        {% if ranking.category.category_type == "group" %}
+                        <th>Shooters</th>
+                        {% endif %}
+                        <th>{{ "Group total" if ranking.category.category_type == "group" else "Score" }}</th>
+                    </tr>
+                </thead>
                 <tbody>
                     {% for entry in ranking.entries %}
                     <tr>
                         <td>{{ entry.place }}</td>
-                        <td>{{ entry.shooter_name or "Tireur #" ~ entry.shooter_number }}</td>
-                        <td>{{ entry.result_score }}</td>
+                        {% if ranking.category.category_type == "group" %}
+                        <td>{{ entry.group_name or "Group #" ~ entry.group_id }}</td>
+                        <td>
+                            {% for member in entry.members %}
+                            {{ member.shooter_name or "Shooter #" ~ member.shooter_number }}{% if not loop.last %}, {% endif %}
+                            {% endfor %}
+                        </td>
+                        {% else %}
+                        <td>{{ entry.shooter_name or "Shooter #" ~ entry.shooter_number }}</td>
+                        {% endif %}
+                        <td>{{ entry.result_score }} ({{ entry.result_score_base100 }})</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
             {% else %}
-            <p>Aucun résultat classé.</p>
+            <p>No ranked result.</p>
             {% endif %}
             {% endfor %}
         </main>

@@ -24,7 +24,7 @@ async function updateCompetitionLive() {
 
         const data = await response.json();
         if (!data.active) {
-            liveStatus.textContent = "Le mode compétition a été désactivé.";
+            liveStatus.textContent = "Competition mode has been deactivated.";
             window.clearInterval(pollTimer);
             return;
         }
@@ -37,10 +37,10 @@ async function updateCompetitionLive() {
                 row,
                 program.shooter_name ||
                     (program.shooter_number
-                        ? `Tireur #${program.shooter_number}`
-                        : "Tireur inconnu"),
+                        ? `Shooter #${program.shooter_number}`
+                        : "Unknown shooter"),
             );
-            appendCell(row, program.weapon);
+            appendCell(row, program.weapon ?? "Undefined");
             appendCell(row, program.shots);
             appendCell(row, program.score);
             liveRows.appendChild(row);
@@ -48,21 +48,21 @@ async function updateCompetitionLive() {
         if (data.pending_count > initialPendingCount) {
             const refreshLink = document.createElement("a");
             refreshLink.href = liveContainer.dataset.pageUrl;
-            refreshLink.textContent = "Actualiser pour valider";
+            refreshLink.textContent = "Refresh to validate";
             liveStatus.replaceChildren(
                 document.createTextNode(
-                    "Un programme vient de se terminer. ",
+                    "A program has just finished. ",
                 ),
                 refreshLink,
                 document.createTextNode("."),
             );
         } else {
             liveStatus.textContent = data.programs.length
-                ? "Les scores sont actualisés automatiquement."
-                : "Aucun programme en cours sur les cibles.";
+                ? "Scores refresh automatically."
+                : "No program is currently running on the targets.";
         }
     } catch (error) {
-        liveStatus.textContent = "Impossible d’actualiser les scores en direct.";
+        liveStatus.textContent = "Could not refresh live scores.";
         console.error(error);
     }
 }
