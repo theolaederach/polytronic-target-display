@@ -561,6 +561,11 @@ def _society_label(society_id: int, name: str | None, location: str | None) -> s
     return " ".join(part for part in parts if part) or f"Society {society_id}"
 
 
+_SHOOTERS_FROM: str = (
+    "FROM shooters sh LEFT JOIN societies so ON so.id = sh.society_id "
+)
+
+
 class ShooterRow(NamedTuple):
     """
     A shooter with the label of his society.
