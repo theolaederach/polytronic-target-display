@@ -49,23 +49,26 @@ function clearSvg(svgElement) {
 /**
  * Dessine les tirs sur un SVG spécifique
  */
-function drawShotsOnSvg(svgElement, shots) {
+function drawShotsOnSvg(svgElement, shots, showTransparency, showLastShot) {
   if (!svgElement || !shots) return;
 
   // 1. Nettoyer l'ancien dessin
   clearSvg(svgElement);
 
-  // 2. Dessiner les nouveaux tirs
-  shots.forEach((shot, index) => {
+  // 2. Dessiner les anciens tirs en premier pour garder le plus récent au-dessus
+  for (let index = shots.length - 1; index >= 0; index--) {
+    const shot = shots[index];
     const coords = metersToSvg(shot.x, shot.y);
     const x = coords.x;
     const y = coords.y;
 
     // Détermination de la couleur
-    // Le premier élément du tableau (index 0) est le tir le plus récent (selon votre exemple JSON)
+    // Le premier élément du tableau (index 0) est le tir le plus récent.
     let color;
-    if (index === 0) {
+    if (index === 0 && showLastShot) {
       color = CONFIG.colors.lastShot;
+    } else if (!showTransparency) {
+      color = `rgb(${CONFIG.colors.base})`;
     } else {
       let opacity = 1.0 - index * 0.1; // Réduit l'opacité de 10% par tir ancien
       if (opacity < CONFIG.colors.minOpacity)
@@ -105,7 +108,7 @@ function drawShotsOnSvg(svgElement, shots) {
     svgElement.appendChild(lineH);
     svgElement.appendChild(lineV);
     svgElement.appendChild(text);
-  });
+  }
 }
 
 /**
@@ -145,7 +148,7 @@ async function refreshAllTargets() {
       if (container) {
         const svgElement = container.querySelector("svg");
         if (svgElement) {
-          drawShotsOnSvg(svgElement, targetInfo.shots);
+          drawShotsOnSvg(svgElement, targetInfo.shots, true, true);
           if (targetInfo.shots && targetInfo.shots.length > 0) {
             const targetType = targetInfo.target_type;
             const image = svgElement.querySelector("image");
@@ -184,7 +187,7 @@ function shotsFromRows(rows) {
 function drawStaticShots() {
   document.querySelectorAll("svg[data-shots]").forEach((svg) => {
     const rows = JSON.parse(svg.dataset.shots);
-    drawShotsOnSvg(svg, shotsFromRows(rows));
+    drawShotsOnSvg(svg, shotsFromRows(rows), false, false);
   });
 }
 
