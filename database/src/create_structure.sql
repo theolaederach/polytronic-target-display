@@ -11,6 +11,10 @@
 --   shots    : (serie, GUID)
 -- Un paquet renvoye deux fois reste refuse, un GUID reutilise ailleurs passe.
 
+-- Ce script peut etre relance sans perdre de donnees : il cree seulement les
+-- tables et les armes manquantes. Ne pas y ajouter de DROP TABLE. Il ne modifie
+-- pas une table existante : pour cela, ecrire une migration (ALTER TABLE).
+
 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0;
 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0;
 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
@@ -23,18 +27,10 @@ SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,N
 CREATE SCHEMA IF NOT EXISTS `polytronic-target-display` ;
 USE `polytronic-target-display` ;
 
-DROP TABLE IF EXISTS `polytronic-target-display`.`competition_programs`;
-DROP TABLE IF EXISTS `polytronic-target-display`.`competition_slideshow_slides`;
-DROP TABLE IF EXISTS `polytronic-target-display`.`competition_slideshow_settings`;
-DROP TABLE IF EXISTS `polytronic-target-display`.`competition_categories`;
-DROP TABLE IF EXISTS `polytronic-target-display`.`competitions`;
-
 
 -- -----------------------------------------------------
 -- Table `polytronic-target-display`.shooters
 -- -----------------------------------------------------
-DROP TABLE IF EXISTS `polytronic-target-display`.`shooters`;
-
 CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`shooters` (
 	`id` INT auto_increment NOT NULL,
 	`shooter_number` INT NOT NULL,
@@ -54,8 +50,6 @@ ENGINE=InnoDB;
 -- -----------------------------------------------------
 -- Table `polytronic-target-display`.`societies`
 -- -----------------------------------------------------
-DROP TABLE IF EXISTS `polytronic-target-display`.`societies`;
-
 CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`societies` (
 	id INT auto_increment NOT NULL,
 	name varchar(100) NULL,
@@ -69,8 +63,6 @@ ENGINE=InnoDB;
 -- -----------------------------------------------------
 -- Table `polytronic-target-display`.groups
 -- -----------------------------------------------------
-DROP TABLE IF EXISTS `polytronic-target-display`.`groups`;
-
 CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`groups` (
 	`id` INT auto_increment NOT NULL,
 	`name` varchar(100) NULL,
@@ -120,19 +112,17 @@ CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`weapons` (
 ENGINE=InnoDB;
 
 
-INSERT INTO `polytronic-target-display`.weapons (id,name, abbreviation)
+INSERT IGNORE INTO `polytronic-target-display`.weapons (id,name, abbreviation)
 	VALUES (82,'Mousqueton', 'Mq');
-INSERT INTO `polytronic-target-display`.weapons (id,name, abbreviation)
+INSERT IGNORE INTO `polytronic-target-display`.weapons (id,name, abbreviation)
 	VALUES (84,'Fass 57 03', 'F57');
-INSERT INTO `polytronic-target-display`.weapons (id,name, abbreviation)
+INSERT IGNORE INTO `polytronic-target-display`.weapons (id,name, abbreviation)
 	VALUES (263,'Fass 90', 'F90');
 
 
 -- -----------------------------------------------------
 -- Table `polytronic-target-display`.`programm`
 -- -----------------------------------------------------
-DROP TABLE IF EXISTS `polytronic-target-display`.`programm` ;
-
 CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`programm` (
   `id` INT NOT NULL AUTO_INCREMENT,
   `score_base10` SMALLINT UNSIGNED NULL,
@@ -164,8 +154,6 @@ ENGINE = InnoDB;
 -- -----------------------------------------------------
 -- Table `polytronic-target-display`.`series`
 -- -----------------------------------------------------
-DROP TABLE IF EXISTS `polytronic-target-display`.`series` ;
-
 CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`series` (
   `id` INT NOT NULL AUTO_INCREMENT,
   `score_base10` SMALLINT UNSIGNED NULL,
@@ -189,8 +177,6 @@ ENGINE = InnoDB;
 -- -----------------------------------------------------
 -- Table `polytronic-target-display`.`shots`
 -- -----------------------------------------------------
-DROP TABLE IF EXISTS `polytronic-target-display`.`shots` ;
-
 CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`shots` (
   `id` INT NOT NULL AUTO_INCREMENT,
   `x` DECIMAL(4,3) NOT NULL,
@@ -213,8 +199,6 @@ ENGINE = InnoDB;
 -- -----------------------------------------------------
 -- Table `polytronic-target-display`.`current`
 -- -----------------------------------------------------
-DROP TABLE IF EXISTS `polytronic-target-display`.`current` ;
-
 CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`current` (
   `target_number` INT NOT NULL,
   `programm_id` INT NULL,
@@ -237,11 +221,8 @@ ENGINE = InnoDB;
 
 -- -----------------------------------------------------
 -- Table `polytronic-target-display`.`users`
--- No DROP TABLE here : re-running this script must not delete the accounts.
 -- password_hash : werkzeug hash (scrypt), about 160 characters.
 -- -----------------------------------------------------
-DROP TABLE IF EXISTS `polytronic-target-display`.`users` ;
-
 CREATE TABLE IF NOT EXISTS `polytronic-target-display`.`users` (
   `id` INT NOT NULL AUTO_INCREMENT,
   `username` VARCHAR(100) NOT NULL,
