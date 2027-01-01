@@ -87,7 +87,7 @@ The backend lives in `database/` and `listener.py`, the web application in `serv
 | `database/connection.py` | Connection pool and `execute_request()` for SELECT queries. |
 | `database/writer.py` | `InitTarget` class, `targets` list, `get_current()`, shooter lookup. |
 | `database/reader.py` | Read helpers: last shots, scores, shooters, programms, series and competitions. |
-| `database/src/create_structure.sql` | Full MariaDB schema. Drops and recreates its tables. |
+| `database/src/create_structure.sql` | Full MariaDB schema. Creates the missing tables and weapons, keeps existing data. |
 | `database/src/add_competitions.sql` | Additive competition-table migration for databases containing data. |
 | `database/src/add_group_competitions.sql` | Additive migration for group categories and competition-scoped group assignments. |
 | `server/app.py` | Creates the Flask app, registers the `/api` and `/` blueprints, `startWebServer()`. |
@@ -177,8 +177,8 @@ The positions that differ per packet type:
 
 | Packet | Extra fields used | Method called | Effect |
 | --- | --- | --- | --- |
-| `_NAME` | `5` shooter name | `write_shooter` | Inserts the shooter, or updates the name if the number exists. |
-| `_PRCH` | `25` GUID | `start_programm` | Closes the previous programm, then inserts a new one. |
+| `_NAME` | `5` shooter name | `write_shooter` | Inserts the shooter, or fills the name if the shooter has none. An existing name is kept. |
+| `_PRCH` | `25` GUID | `start_programm` | Closes the previous programm if it is still open, then inserts a new one. |
 | `_GRPH` | `9` series type (int), `14` GUID | `start_serie` | Closes the previous series, then inserts a new one. |
 | `_SHOT` | `10` score on 10, `11` score on 100, `14` x, `15` y, `20` GUID | `shot` | Inserts a shot into the current series. |
 | `_SUBT` | none | `serie_finish` | Totals the scores of the current series and stamps its end. |
@@ -188,11 +188,11 @@ The sample packets in `README.md` have no field `6` for `_NAME` and `_PRST`, so 
 
 ### What each write does
 
-- **`start_programm`**: calls `programm_finish` for the previous programm, looks up the shooter id from the shooter number, inserts the programm with target type `A10` (hard-coded default), then stores the new id in memory and in `current.programm_id`.
-- **`start_serie`**: calls `serie_finish`, reads the active programm id from `current` (no programm: the packet is dropped with an error), inserts the series, then writes its id to `current.series_id`. If the insert fails, `current.series_id` is set to `NULL`.
+- **`start_programm`**: ignores the packet if this programm is already running. Otherwise it closes the previous programm and series if they are still open, sets both `current` columns to `NULL`, looks up the shooter id from the shooter number (an unknown shooter is created without name), inserts the programm with target type `A10` (hard-coded default), then stores the new id in memory and in `current.programm_id`. The weapon is not read from the packet yet (`weapon_id` is always `NULL`).
+- **`start_serie`**: closes the previous series if it is still open, reads the active programm id from `current` (no programm: the packet is dropped with an error), inserts the series, then writes its id to `current.series_id`. If the insert fails, `current.series_id` is set to `NULL`.
 - **`shot`**: reads the active series id from `current` (none: dropped with an error) and inserts the shot.
 - **`serie_finish`**: sums the shot scores on both scales and updates the series with totals, `end_time` and `show = 1`.
-- **`programm_finish`**: sums the series totals on both scales and updates the programm with totals and `end_time`.
+- **`programm_finish`**: closes the current series if it is still open, sums the series totals on both scales and updates the programm with totals and `end_time`.
 
 A series of type `2` is created with `show = 0` and becomes visible (`show = 1`) when it finishes. While `show` is 0, the live API returns no shots for it.
 
@@ -208,7 +208,7 @@ The shooting data uses a chain (`shooters` > `programm` > `series` > `shots`), a
 
 The admin competition page is `/admin/competition`. A single competition can be active at a time; programs completed while it is active are queued for organizer confirmation. Rankings use each shooter’s best included program in every matching category. Birth dates used for age categories are managed on the admin Societies page.
 
-**Warning:** the script runs `DROP TABLE IF EXISTS` on every table before recreating it. Running it again on a live database erases all recorded data.
+The script can be run again on a live database: it only creates the missing tables and weapons. It does not change a table that already exists, so a new column needs its own migration (`ALTER TABLE`).
 
 &#91;embedded content: data model · 5 tables, 4 in a chain\]
 
@@ -261,8 +261,8 @@ A packet delivered twice is refused by the index. A GUID reused elsewhere is acc
 ### How `current` behaves
 
 - `InitTarget.__init__` inserts a `current` row with two NULLs for each target that has none.
-- `start_programm` writes `programm_id`. `start_serie` writes `series_id`, or NULL when the series insert fails.
-- No code clears either column when a programm or series finishes. After the last `_PRST`, the live view keeps showing the last series of that target until a new `_GRPH` arrives.
+- `start_programm` writes `programm_id` and sets `series_id` to NULL. If the programm cannot be saved, both stay NULL and the next shots are refused. `start_serie` writes `series_id`, or NULL when the series insert fails.
+- No code clears either column when a programm or series finishes. After the last `_PRST`, the live view keeps showing the last series of that target until a new `_PRCH` or `_GRPH` arrives.
 
 ### Data conventions
 
@@ -287,8 +287,8 @@ The module builds `targets`, a list of `InitTarget(i)` for `i` in `range(NumberO
 | --- | --- |
 | `get_current(target_number)` | Returns `(programm_id, series_id)` read from the `current` table. |
 | `getShooterByNumber(n)` | Returns `(shooters.id, name)`, or `(0, "???")` when the number is unknown. |
-| `InitTarget.write_shooter(number, name)` | Upsert into `shooters` with `ON DUPLICATE KEY UPDATE name`. |
-| `InitTarget.start_programm(shooter_number, time, guid, target_type="A10")` | Closes the previous programm, inserts a new one, updates `current`. |
+| `InitTarget.write_shooter(number, name)` | Inserts into `shooters`, or fills an empty name. An existing name is kept. |
+| `InitTarget.start_programm(shooter_number, weapon_id, time, guid, target_type="A10")` | Closes the previous programm, inserts a new one, updates `current`. |
 | `InitTarget.start_serie(serie_type, time, guid)` | Closes the previous series, inserts a new one, updates `current`. |
 | `InitTarget.shot(x, y, score_10, score_100, time, guid)` | Inserts a shot into the series referenced by `current`. |
 | `InitTarget.serie_finish(time)` | Writes series totals, `end_time` and `show = 1`. |
@@ -298,7 +298,7 @@ The module builds `targets`, a list of `InitTarget(i)` for `i` in `range(NumberO
 
 Two details:
 
-- The `write_shooter` query names the schema `polytronic-target-display` explicitly, so it does not follow `DATABASE_NAME`.
+- The schema name `polytronic-target-display` is written in `create_structure.sql`, so the script does not follow `DATABASE_NAME`.
 - `reader.py` imports `get_current` from `writer.py`, so the finish methods import `listScore` from `reader.py` inside the function body to avoid a circular import.
 
 ### Reader (`database/reader.py`)
@@ -435,9 +435,9 @@ The application needs Python 3.11+, a reachable MariaDB 10.5+ server with the Ma
 
 1. Clone the repository and create a virtual environment (`python -m venv .venv`, then activate it).
 2. Install the dependencies: `pip install -r requirements.txt`.
-3. Create the schema: `mysql -u <user> -p < database/src/create_structure.sql`. The README shows `database/create_structure.sql`, which is the wrong path. The script creates and selects the schema `polytronic-target-display`; keep that name, because `write_shooter` addresses it explicitly.
-4. On an existing database, add the competition tables with `mysql -u <user> -p polytronic-target-display < database/src/add_competitions.sql`. A fresh database gets them from `create_structure.sql`.
-5. On an existing database with competition tables, enable group categories with `mysql -u <user> -p polytronic-target-display < database/src/add_group_competitions.sql`. A fresh database gets these columns from `create_structure.sql`.
+3. Create the schema: `mysql -u <user> -p < database/src/create_structure.sql`. The README shows `database/create_structure.sql`, which is the wrong path. The script creates and selects the schema `polytronic-target-display`; keep that name, because the script writes it explicitly.
+4. On an existing database, run the same script again to add the missing tables (for example the competitions). It keeps the existing data.
+5. The script does not add columns to an existing table. Use an `ALTER TABLE` for that.
 6. Copy `.env.example` to `.env` and fill in the database credentials, the listener allowlist and `NumberOfTarget` (Section 4).
 7. Start with `python main.py`. The web interface is on port 5000 and the listener on port 4000 by default.
 8. Point the Polytronic software at the machine and port of the listener, and add the IP of the Polytronic PC to `ALLOWED_IPS_LISTENER` (`127.0.0.1` when both run on the same PC).
@@ -457,7 +457,7 @@ The README also gives a Docker recipe for MariaDB; apply the same corrected path
 | `Rejected connection from unauthorized IP` | The client IP is missing from `ALLOWED_IPS_LISTENER`, or the list contains spaces. |
 | `target number invalid in the listener` | The packet's target index is not below `NumberOfTarget`. |
 | `Serie without active programm`, `unable to insert a shot without active serie` | A `_PRCH` or `_GRPH` was missed or failed to save, for example when the server started in the middle of a session. Shots are dropped until the next `_GRPH`. |
-| `Programm not save` | The insert failed: a duplicate `(target, GUID, start time)`, an unreachable database, or a shooter number the database does not know yet because no `_NAME` packet arrived first. |
+| `Programm not save` | The insert failed: a duplicate `(target, GUID, start time)`, or an unreachable database. The next shots are refused until a new `_PRCH`. |
 | The live view shows an old series | `current` is not cleared when a series or programm ends (Section 6). |
 | The statistics chart stays empty | The browser cannot reach the Chart.js CDN. |
 | The process stops at start-up with a `mariadb` error | The pool is created on import, so wrong credentials or an unreachable server stop the process before it serves anything. |
@@ -504,7 +504,7 @@ Set `NumberOfTarget` in `.env` and restart. New `current` rows are created on st
 
 ### Change the schema
 
-Edit `database/src/create_structure.sql` and the reader and writer code together. The script is destructive, so on a database that holds data use an additive migration such as `database/src/add_competitions.sql` or `database/src/add_group_competitions.sql` instead of re-running it.
+Edit `database/src/create_structure.sql` and the reader and writer code together. Re-running the script only creates missing tables: to change an existing table on a database that holds data, also write a migration (`ALTER TABLE`).
 
 ### Checks
 
