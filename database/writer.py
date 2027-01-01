@@ -15,6 +15,9 @@ from database.reader import get_current
 
 logger = logging.getLogger(__name__)
 
+# shooters.name is a varchar(100)
+MAX_SHOOTER_NAME_LENGTH: int = 100
+
 
 def getShooterByNumber(shooter_number: int) -> tuple[int, str]:
     request = "SELECT s.id, s.name from shooters s WHERE  s.shooter_number = ?;"
@@ -123,18 +126,60 @@ class InitTarget:
             if conn:
                 conn.close()
 
-    def write_shooter(self, shooter_number: int, shooter_name: str) -> None:
+    def _set_current(self, programm_id: int | None, serie_id: int | None) -> None:
+        """Change the running programm and series, in memory and in the db."""
+        self.current_programm_id = programm_id
+        self.current_serie_id = serie_id
+        self._execute_write(
+            "UPDATE `current` SET programm_id = ?, series_id = ? "
+            "WHERE target_number = ?;",
+            (programm_id, serie_id, self.target_number),
+        )
+
+    def _close_open_serie(self, time: str) -> None:
+        """Finish the current series, only if it is still open (_SUBT missed)."""
+        if not self.current_serie_id:
+            return
+        rows = execute_request(
+            "SELECT 1 FROM series WHERE id = ? AND end_time IS NULL",
+            (self.current_serie_id,),
+        )
+        if rows:
+            self.serie_finish(time)
+
+    def _close_open_programm(self, time: str) -> None:
+        """Finish the current programm, only if it is still open (_PRST missed)."""
+        if not self.current_programm_id:
+            return
+        rows = execute_request(
+            "SELECT 1 FROM programm WHERE id = ? AND end_time IS NULL",
+            (self.current_programm_id,),
+        )
+        if rows:
+            self.programm_finish(time)
+
+    def _find_programm(self, time: str, guid: str) -> int | None:
+        """Return the id of the programm already saved for this _PRCH packet."""
+        rows = execute_request(
+            "SELECT id FROM programm WHERE target_number = ? AND GUID = ? "
+            "AND start_time = CAST(? AS TIME(2))",
+            (self.target_number, guid, time),
+        )
+        return int(rows[0][0]) if rows else None
+
+    def write_shooter(self, shooter_number: int, shooter_name: str | None) -> None:
         """
-        Create a new shooter related to his shooter number with his name,
-        or edit his name if the value from the listener change.
+        Create the shooter if his number is new. If he exists without a name,
+        the name is filled. An existing name is kept (an admin may have edited it).
         """
-        # writer.py –  insert a shooter only if the number is new
-        insert_query = """
-            INSERT IGNORE
-            INTO `polytronic-target-display`.shooters (shooter_number, name)
-            VALUES (?, ?);
-        """
-        _ = self._execute_write(insert_query, (shooter_number, shooter_name))
+        if shooter_name is not None:
+            shooter_name = shooter_name.strip()[:MAX_SHOOTER_NAME_LENGTH] or None
+
+        insert_query = (
+            "INSERT INTO shooters (shooter_number, name) VALUES (?, ?) "
+            "ON DUPLICATE KEY UPDATE name = COALESCE(NULLIF(name, ''), VALUES(name))"
+        )
+        self._execute_write(insert_query, (shooter_number, shooter_name))
 
     def start_programm(
         self,
@@ -146,14 +191,48 @@ class InitTarget:
     ) -> None:
         # The target type is not automaticlay set yet. to do later
 
-        # force the programm to finish if a new begin
-        self.programm_finish(time)
+        # the same packet can be delivered twice : keep the programm running
+        known_id: int | None = None
+        try:
+            known_id = self._find_programm(time, guid)
+        except mariadb.Error:
+            logger.exception("Programm search failed (target %r)", self.target_number)
+
+        if known_id is not None and known_id == self.current_programm_id:
+            logger.warning(
+                "Programm already running, packet ignored (target %r, guid %r)",
+                self.target_number,
+                guid,
+            )
+            return
+
+        # force the previous programm to finish if it is still open
+        try:
+            self._close_open_programm(time)
+            self._close_open_serie(time)
+        except mariadb.Error:
+            logger.exception(
+                "Previous programm not closed (target %r)", self.target_number
+            )
+
+        # detach the previous shooter first : if something fails below, the next
+        # shots are refused instead of being given to him
+        self._set_current(None, None)
+
+        if known_id is not None:
+            # old packet sent again : go back to its programm
+            self._set_current(known_id, None)
+            return
 
         insert_query = (
             "INSERT INTO programm (shooters_id, weapon_id, target_number, target_type, "
             "start_time, `date`, GUID) VALUES (?, ?, ?, ?, ?, ?, ?)"
         )
         shooter_id, _ = getShooterByNumber(shooter_number)
+        if not shooter_id:
+            # no _NAME packet received : create the shooter without name
+            self.write_shooter(shooter_number, None)
+            shooter_id, _ = getShooterByNumber(shooter_number)
         current_date = date.today()
         new_id = self._execute_write(
             insert_query,
@@ -170,7 +249,7 @@ class InitTarget:
         )
 
         if new_id is None:
-            # INSERT failed (duplicate GUID, DB down...) : keep the previous state
+            # INSERT failed : no programm is running, the shots will be refused
             logger.error(
                 "Programm not save (target %r, programm guid : %r)",
                 self.target_number,
@@ -178,15 +257,11 @@ class InitTarget:
             )
             return
 
-        self.current_programm_id = new_id
-
-        # update the current programm_id on the db
-        update_query = "UPDATE `current` SET programm_id = ? WHERE target_number = ?;"
-        self._execute_write(update_query, (new_id, self.target_number))
+        self._set_current(new_id, None)
 
     def start_serie(self, serie_type: int, time: str, guid: str) -> None:
-        # Force the last serie to finish if a new begin
-        self.serie_finish(time)
+        # Force the last serie to finish if it is still open
+        self._close_open_serie(time)
 
         programm_id, _ = get_current(self.target_number)
         if programm_id is None:
@@ -246,6 +321,8 @@ class InitTarget:
 
         if not self.current_programm_id:
             return
+        # the total is the sum of the finished series
+        self._close_open_serie(time)
         score_base10 = sum(listScore(self.current_programm_id, "series", max=10))
         score_base100 = sum(listScore(self.current_programm_id, "series", max=100))
         update_query = (
