@@ -284,8 +284,12 @@ def getTargetType(target_number: int) -> str:
 
 
 def getAllShooters():
-    """return all the shooter from the table shooters"""
-    request = "SELECT * FROM shooters"
+    """
+    Return [id, shooter_number, name] of all the shooters.
+
+    This list is public (API without login) : never add the birthdate here.
+    """
+    request = "SELECT id, shooter_number, name FROM shooters"
     reponse = execute_request(request, ())
     return reponse
 

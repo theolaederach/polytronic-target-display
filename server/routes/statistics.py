@@ -1,8 +1,15 @@
-from flask import Blueprint, render_template
+from flask import Blueprint, render_template, session
 
 import database.reader as r
+from database.admin import get_user_by_id
 
 routes = Blueprint("statistics", __name__, template_folder="templates")
+
+
+def is_admin() -> bool:
+    """Return True if an existing user is logged in."""
+    user_id: int | None = session.get("user_id")
+    return user_id is not None and get_user_by_id(user_id) is not None
 
 
 @routes.route("/")
@@ -20,7 +27,8 @@ def getStatistics(shooter_id=None, date=None):
             "date": date,
             "shooter_number": shooter_profile.number if shooter_profile else None,
             "shooter_name": shooter_name,
-            "shooter_profile": shooter_profile,
+            # birthdate and society are personal : only for the admins
+            "shooter_profile": shooter_profile if is_admin() else None,
             "shots": r.getAllShots(int(shooter_id), date),
             "programm": r.getAllProgramm(int(shooter_id), date),
         }
